@@ -278,7 +278,8 @@ static void village(void) {
 }
 
 static void passwords(void) {
-    for (int level = 2; level <= 18; level += 2) {
+    int interval = rom_only(ui.assets) ? 4 : 2;
+    for (int level = interval; level <= 18; level += interval) {
         Game *g = &w.game;
         g->endKind = 0;
         g->level = g->returnLevel = level;
@@ -346,10 +347,8 @@ static void rugby(void) {
             CHECK(screens_after_level(&ui, &w, time));
             page(SOUVENIR, "rugby", 60);
             next_page();
-            if (!rom_only(ui.assets)) {
-                CHECK(ui.screen == PASSWORD_CARD);
-                next_page();
-            }
+            CHECK(ui.screen == PASSWORD_CARD);
+            next_page();
             CHECK(ui.screen == INTRO);
             next_page();
             CHECK(screens_key(&ui, UI_OK) == UI_RESUME);
@@ -416,10 +415,8 @@ static void stadium(void) {
             CHECK(screens_after_level(&ui, &w, time));
             page(SOUVENIR, "laurels", 80);
             next_page();
-            if (!rom_only(ui.assets)) {
-                CHECK(ui.screen == PASSWORD_CARD);
-                next_page();
-            }
+            CHECK(ui.screen == PASSWORD_CARD);
+            next_page();
             page(INTRO, "egypt", 80);
             next_page();
             CHECK(screens_key(&ui, UI_OK) == UI_RESUME);
@@ -434,12 +431,15 @@ static void stadium(void) {
 
 static void ending(void) {
     CHECK(w.game.level == 20);
-    int lastImpact = 0, time = 0;
+    int lastImpact = 0, time = 0, impacts = 0;
+    bool stunned = false;
     for (int frame = 0; frame < 4000; frame++) {
         bool left = w.game.oly.bullSide != 0;
         for (int j = 0; j < ENT_SLOTS; j++) {
             const Entity *bull = &w.sim.e[j];
             if (bull->type != 141) continue;
+            if (bull->state == 1 && !stunned) impacts++;
+            stunned = bull->state == 1;
             /* Turn around as the bull hits the wall. */
             left = bull->state == 1 ? !bull->mirror : bull->mirror;
             if (bull->state == 4 && !lastImpact) {
@@ -453,6 +453,7 @@ static void ending(void) {
         if (left ? x < 235 : x > 1300) keys |= IN_JUMP;
         if (step(keys, &time)) break;
     }
+    CHECK(impacts == (rom_only(ui.assets) ? 3 : 4));
     CHECK(lastImpact && w.levelTick - lastImpact >= 120 && w.levelTick - lastImpact <= 121);
     CHECK(game_finished(&w.game) && !world_start_level(&w));
     CHECK(screens_after_level(&ui, &w, time));
@@ -801,6 +802,24 @@ static void losses(void) {
     w.timer = 1;
     CHECK(step(0, NULL));
     CHECK(screens_after_level(&ui, &w, 0));
+    if (rom_only(ui.assets)) {
+        page(TIME_UP, "last-time", 600);
+        next_page();
+        page(GAME_OVER, "over", 600);
+        next_page();
+        CHECK(ui.screen == ROM_LEGAL);
+        start("VILLAGE");
+        p = world_player(&w);
+        p->lives = 0;
+        p->score = 12345;
+        game_player_lost(&w.game, p);
+        CHECK(screens_after_level(&ui, &w, 0));
+        page(GAME_OVER, "lost", 240);
+        CHECK(ui.score == 12345);
+        next_page();
+        CHECK(ui.screen == ROM_LEGAL);
+        return;
+    }
     page(GAME_OVER, "over", 240);
     next_page();
     CHECK(ui.screen == CREDITS);
@@ -826,7 +845,7 @@ int main(int argc, char **argv) {
     }
     for (character = 0; character <= 1; character++) {
         playthrough();
-        if (!rom_only(&a)) passwords(); /* PC face-code cards */
+        passwords();
         bonus();
         missed_hurdle();
         punch_edges();

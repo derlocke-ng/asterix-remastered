@@ -33,7 +33,7 @@ typedef struct {
     bool flagConfirmed, animateTitle;
     int language, collected;
     int score, coins, stars, time, percent;
-    bool bonus;
+    bool bonus, finalTimeout;
 } Screens;
 
 void screens_init(Screens *s, const World *w);

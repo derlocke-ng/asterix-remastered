@@ -4,8 +4,8 @@
 [![Latest release](https://img.shields.io/github/v/release/derlocke-ng/asterix-remastered)](https://github.com/derlocke-ng/asterix-remastered/releases/latest)
 
 Play as Asterix or Obelix on Linux, Windows and Android.
-This unofficial native port brings save slots, rewind, gamepad controls, graphics filters
-and a resizable window to the PC and European SNES editions.
+This unofficial native port brings local and online co-op, save slots, rewind,
+gamepad controls, graphics filters and a resizable window to the PC and European SNES editions.
 
 [Website and setup guide](https://derlocke-ng.github.io/asterix-remastered/#play) · [Making of](https://derlocke-ng.github.io/asterix-remastered/#story)
 
@@ -43,6 +43,11 @@ Captured on PC in v0.1.0 at **2×** with the **Sharp** filter and experimental 1
 | Windows x64 | [Windows ZIP](https://github.com/derlocke-ng/asterix-remastered/releases/latest/download/Asterix-Obelix-Windows-x64.zip) | Extract the whole ZIP. Run `asterix.exe` with `SDL3.dll` beside it. |
 | Linux x86-64 | [AppImage](https://github.com/derlocke-ng/asterix-remastered/releases/latest/download/Asterix-Obelix-x86_64.AppImage) | Make the file executable in Properties or run `chmod +x Asterix-Obelix-x86_64.AppImage`, then open it. |
 
+**Linux updates with Gear Lever** — Add the v0.2.4 or newer AppImage to Gear Lever once.
+Both Linux download names include the same GitHub update source. Gear Lever can then
+check for new stable releases. If you have an older build, replace it manually this
+time. Only the AppImage is needed. The matching `.zsync` file is for update tools.
+
 1. Browse for or drop a **PC ISO**, ZIP containing `OBELIX.EPF`, or the installed `OBELIX.EPF` onto the launcher. You can also browse with **Ctrl+O**, pass the path on the command line or drop the file onto the Windows executable.
 2. Select **Launch game**. In solo play, use the arrows or D-pad to choose a flag. Press Enter or A to confirm or skip a scene. Select **1 Player Start** on PC or **Start Game** on the standalone cartridge. Use Left or Right to pick your hero and Enter or A to confirm.
 3. Press **Esc** or **Start** during play to pause. Choose a slot, save, then use **Continue last save** in the launcher to pick up later.
@@ -58,7 +63,9 @@ show the act they belong to. Resuming a save skips the opening.
 (.sfc, .smc or ZIP) by itself. The separate game called *Asterix* is incompatible.
 For a new solo game, select a flag with Up or Down and confirm with Enter or A.
 Confirm again to skip a scene. Choose **Language** at the title to replay the opening
-in French, English, German or Spanish.
+in French, English, German or Spanish. **Password** accepts the four-face
+codes shown between regions. Use Left and Right to select a face, Up and Down
+to change it, then confirm. Use the Debug tab for unrestricted level selection.
 
 The port reads the portraits, health bars, numbers, story text, music and samples
 from the cartridge. Obelix walks in from the left during scoring, Asterix from
@@ -67,19 +74,24 @@ reconstructions. To compare with the PC presentation, add `--pc-data` and your P
 
 ## Two players
 
-After selecting a game, press **1P / Solo** to cycle between solo, local co-op, host and join.
+After selecting a game, cycle **1P / Solo** to choose a mode.
 
-- **Local** — Use two gamepads or combine touch or keyboard with one gamepad.
+- **Local co-op** — Use two gamepads or combine touch or keyboard with one gamepad.
   With one pad, it controls player two. For a shared keyboard, player two moves
   with I J K L, runs with U, jumps with O and punches with P.
-- **Host and Join** — Use matching game files on a trusted private network. Both
-  players enter the host's local IPv4 address. Launch Host first. Host controls
-  Obelix and guest controls Asterix. Direct play uses UDP 29296 without encryption
-  or authentication. There is no relay. Esc leaves the session.
-- The camera and exits follow player one. Crossing, the stadium, Olympic events
-  and the bull run share one contestant or vehicle. Direct sessions skip story
-  and tally screens and disable saving, rewind and cheats. Network tests used
-  two instances on one computer. A two-player playthrough remains unverified.
+- **Online host and Online join** — Use a [self-hosted relay](docs/online.md)
+  on UDP 29297. Enter the relay IPv4 address, click **Invite** and share the
+  copied code privately. Your friend selects **Online join** and pastes it.
+  Both players launch with the same build and game files. No public server is included.
+- **LAN host and LAN join** — On a trusted private network, enter the host's
+  local IPv4 address on both devices. Direct UDP 29296 has no authentication
+  or encryption. Keep that port private.
+
+In network games the host plays Obelix and the guest plays Asterix. Esc leaves
+the session. The camera and exits follow player one. Crossing, the stadium,
+Olympic events and the bull run share one contestant or vehicle. Network games
+skip story and tally screens and disable saving, rewind and cheats. Testing
+used two instances on one computer. A two-player playthrough remains unverified.
 
 ## Controls
 
@@ -105,6 +117,7 @@ barrier. For javelin, hold and release Punch in DOS mode or Jump in SNES mode.
 **Controls** lets you rebind actions, including pause. Esc always opens the pause menu
 during gameplay. **Behavior** is independent of the game files. Auto follows the
 last active device, using DOS movement on keyboard and SNES movement on gamepad.
+The choice also affects incoming damage from Romans and several other enemies.
 Select a fixed behavior to keep it while switching devices.
 
 ## Graphics filters
@@ -126,7 +139,8 @@ at 2×. Open an image at full size to see the edges of the wings and the palm le
 
 - Resize the same window from the launcher through gameplay, or pick a resolution in Settings.
 - PC, paired and ROM-only runs each have three local save slots. Use the same game files and a
-  compatible build to resume. Save before selecting another stage.
+  compatible build to resume. Switching data sources keeps the other slots intact.
+  A saved run restores the behavior setting it used. Save before switching stages.
 - F3 starts any of 44 stages, including 16 bonus rooms. Try Half speed or Auto sprint.
   No damage still allows pits and crushing. Cheats last for the current session.
 - The best-tested setup is **Medium, DOS behavior, Original playfield**. Automated runs

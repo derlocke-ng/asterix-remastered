@@ -68,6 +68,21 @@ int main(int argc, char **argv) {
     CHECK(assets_open(&a, argv[1]) && base_palette_load(&palette, &a));
     CHECK(entity_tables_load(&tables, &a));
     CHECK(world_init(&w, &a, &palette, &tables, "VILLAGE", 320, 200, 1));
+    /* A state from another data source must not load, even if a copied
+     * file has the expected slot name. These are isolated test profiles. */
+    SaveSource source = save_source(&a);
+    CHECK(save_write(&w, 1, BEHAVIOR_DOS));
+    char own[2048], other[2048];
+    SDL_snprintf(own, sizeof own, "%s/%s-1.sav", getenv("AO_TEST_PREFS"), save_prefix(source));
+    for (int kind = SAVE_PC; kind <= SAVE_ROM; kind++) {
+        if ((SaveSource)kind == source) continue;
+        SDL_snprintf(other, sizeof other, "%s/%s-1.sav", getenv("AO_TEST_PREFS"), save_prefix(kind));
+        CHECK(strcmp(own, other) && SDL_CopyFile(own, other));
+        CHECK(save_info(kind, 1).exists && !save_info(kind, 1).valid);
+        CHECK(SDL_RemovePath(other));
+    }
+    int savedMode = BEHAVIOR_SNES;
+    CHECK(save_restore(&w, 1, &savedMode) && savedMode == BEHAVIOR_DOS);
     if (rom_only(&a)) {
         /* Simulate a pre-update save with obsolete fixed colours and fog.
          * The tile colour in the save must survive the sprite refresh. */

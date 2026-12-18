@@ -942,18 +942,14 @@ static void attack_overlay(Player *p) {
     }
 }
 
-void player_hurt(Player *p, int attackerX, int damage, int difficulty) {
+void player_hit(Player *p, int attackerX, int damage) {
     if ((p->hurtTimer & 0x10000) || p->immortal) return;
     p->animLock = 0;
     p->vx = attackerX < (p->x >> 16) ? 0x14000 : -0x14000;
     p->vy = -0x12aab;
     p->lastDelta = -1;
-    int d;
-    if (difficulty == 2) d = damage - (damage >> 2);
-    else if (difficulty == 1) d = damage - (damage >> 2) - (damage >> 3);
-    else d = damage >> 1;
     p->sounds |= SOUND(p->character ? FX_HURT_A : FX_HURT_O);
-    p->health -= d;
+    p->health -= damage;
     if (p->health <= 0) {
         set_state(p, PS_DEAD);
         return;
@@ -963,6 +959,14 @@ void player_hurt(Player *p, int attackerX, int damage, int difficulty) {
     p->state = PS_FALL;
     p->stateFrames = 2;
     p->hurtTimer = 0x100b4;
+}
+
+void player_hurt(Player *p, int attackerX, int damage, int difficulty) {
+    int d;
+    if (difficulty == 2) d = damage - (damage >> 2);
+    else if (difficulty == 1) d = damage - (damage >> 2) - (damage >> 3);
+    else d = damage >> 1;
+    player_hit(p, attackerX, d);
 }
 
 void player_damage(Player *p, int damage, int difficulty) {

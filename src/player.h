@@ -115,6 +115,7 @@ int player_ground(const Player *p, const Level *lv);
 void player_damage(Player *p, int damage, int difficulty);
 
 /* FUN_0041333f: hit by something at attackerX for `damage` (10 = Roman). */
+void player_hit(Player *p, int attackerX, int damage);
 void player_hurt(Player *p, int attackerX, int damage, int difficulty);
 
 #endif

@@ -432,10 +432,7 @@ i32 game_timeout(Game *g, Player *p) {
     }
     p->health = 0x28;
     g->endKind = 8;
-    if (--p->lives < 0) {
-        g->gameOver = true;
-        g->endKind = 9;
-    }
+    if (--p->lives < 0) g->gameOver = true;
     g->endCountdown = 1;
     return timer;
 }
@@ -450,7 +447,7 @@ bool game_shows_tally(const Game *g) {
     /* FUN_0041f710, run with the level just left as "the level" (0x42c4a8)
      * unless a bonus stage was played */
     bool afterBonus = g->level > 0x1c;
-    if (g->endKind == 9) return false;
+    if (g->gameOver || g->endKind == 9) return false;
     if (!afterBonus) {
         if (g->endKind == 2 || g->endKind == 8) return false;
         int r = g->returnLevel;

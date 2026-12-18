@@ -1555,7 +1555,8 @@ static void athlete(EntitySim *s, const EntityTables *t, const Level *lv, Entity
  * distance), and tosses a player just ahead of it who is on the ground, in
  * the middle of the arena (x 170..1400) or anywhere once it is stunned.
  * Running into a wall (shape 2 two tiles either side, a row up) stuns it and
- * costs a hit point (3 + difficulty). The last starts the 120-tick ending. */
+ * costs a hit point (PC starts at 3 + difficulty, cartridge at 2 + difficulty).
+ * The last impact starts the 120-tick ending. */
 static bool bull_reach(const Olympics *o, const Player *pl) { /* FUN_0041e59a */
     if (pl->state == 6) return false;
     if ((i16)(pl->y >> 16) == 0xf0) return true;
@@ -1579,7 +1580,7 @@ static void bull(EntitySim *s, const EntityTables *t, const Level *lv, Entity *e
     if (!s->game) return;
     Olympics *o = &s->game->oly;
     int dist, px;
-    if (e->hp == 0x64) e->hp = s->difficulty + 3;
+    if (e->hp == 0x64) e->hp = s->difficulty + (t->cartridge ? 2 : 3);
     switch (e->state) {
     case 0: {
         /* 16 PAL frames are about 29 simulation ticks. Keep the PC period. */
@@ -3660,38 +3661,53 @@ static bool narrow(const Player *pl, const HitRange *hr) {
     return q > hr->left && q - (pl->width >> 2) * 2 < hr->right;
 }
 
+/* Like jump and punch timing, incoming hits follow the selected behavior.
+ * The PAL cartridge removes 5/6/8 health per ordinary hit and twice that
+ * for heavy strikes. The PC collision handlers use separate damage values. */
+static void contact_hit(EntitySim *s, Entity *e, Player *p, int damage) {
+    bool heavy = e->type == 18 || e->type == 60 || e->type == 74;
+    bool ordinary = (e->type >= 1 && e->type <= 8) || e->type == 40 || e->type == 70 ||
+                    e->type == 83 || e->type == 101;
+    if (!p->snes || (!ordinary && !heavy)) {
+        player_hurt(p, e->x, damage, s->difficulty);
+        return;
+    }
+    int amount = s->difficulty == 2 ? 8 : s->difficulty == 1 ? 6 : 5;
+    player_hit(p, e->x, heavy ? 2 * amount : amount);
+}
+
 /* The onCollide routines (+0x64), called when the player touches the entity. */
 static void ent_collide(EntitySim *s, EntityTables *t, const Level *lv, Entity *e, Player *pl, const HitRange *hr) {
     int px = pl->x >> 16, py = pl->y >> 16;
     switch (e->onCollide) {
     case 0x41ecc0u: /* ent_collide_01: Romans and the like */
-        if (narrow(pl, hr)) player_hurt(pl, e->x, 10, s->difficulty);
+        if (narrow(pl, hr)) contact_hit(s, e, pl, 10);
         break;
     case 0x41ecd9u: /* ent_collide_60: centurion */
-        if (narrow(pl, hr)) player_hurt(pl, e->x, 0xf, s->difficulty);
+        if (narrow(pl, hr)) contact_hit(s, e, pl, 0xf);
         break;
     case 0x41ecf2u: /* ent_collide_22: bandit, once he is up */
-        if (e->state > 1 && narrow(pl, hr)) player_hurt(pl, e->x, 5, s->difficulty);
+        if (e->state > 1 && narrow(pl, hr)) contact_hit(s, e, pl, 5);
         break;
     case 0x41f6d8u: /* ent_collide_15: rocks, only the falling ones */
         if (e->senByte7 == 0) break;
         /* fall through */
     case 0x41eae3u: /* ent_collide_14 */
     case 0x41eab6u: /* ent_collide_183 */
-        if (e->hitW + e->hitH != 0 && narrow(pl, hr)) player_hurt(pl, e->x, 6, s->difficulty);
+        if (e->hitW + e->hitH != 0 && narrow(pl, hr)) contact_hit(s, e, pl, 6);
         break;
     case 0x41eb08u: /* ent_collide_24: chariot and co. */
-        player_hurt(pl, e->x, 10, s->difficulty);
+        contact_hit(s, e, pl, 10);
         break;
     case 0x41eb16u: /* ent_collide_176: barrel, unless the player is on top */
-        if (py + 0x10 > e->y) player_hurt(pl, e->x, 10, s->difficulty);
+        if (py + 0x10 > e->y) contact_hit(s, e, pl, 10);
         break;
     case 0x41e95bu: /* ent_collide_26 */
     case 0x41e969u: /* ent_collide_117 */
-        player_hurt(pl, e->x, 5, s->difficulty);
+        contact_hit(s, e, pl, 5);
         break;
     case 0x41f6ebu: /* ent_collide_25: bush Roman, once out */
-        if (e->state != 0) player_hurt(pl, e->x, 10, s->difficulty);
+        if (e->state != 0) contact_hit(s, e, pl, 10);
         break;
     case 0x41eb74u: /* ent_collide_126: catch the knocked-out body */
         pl->score += 100;

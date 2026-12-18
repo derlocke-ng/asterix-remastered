@@ -3,7 +3,6 @@
 #include "romintro.h"
 #include "pcintro.h"
 #include "dosclock.h"
-#include "practice.h"
 
 /* Fixed menu sprite slots loaded by FUN_00417047. */
 enum { LOGO = 2, GOLD, DARK, FACE, ACT_END, SCROLL, PEOPLE, DOG, LIGHT, LETTERS, NAMES, PLAYERS, TITLES,
@@ -49,8 +48,14 @@ static u32 localized(const Screens *s, u32 table) {
 /* FUN_00415e04 / FUN_00420e51. A four-face password is indexed
  * by the act just finished. It starts the following act. */
 static u32 password(const Screens *s, int level) {
-    if (rom_only(s->assets)) return 0;
     if (level < 1 || level > 20) return 0;
+    if (rom_only(s->assets)) {
+        /* Four chapter passwords. After the four portrait bytes, the
+         * cartridge stores the destination as a one-based stage number. */
+        for (u32 a = 0xec71; a < 0xec91; a += 8)
+            if (s->assets->rom[a + 4] == level + 2) return a;
+        return 0;
+    }
     return ptr(s, localized(s, 0x4437d8) + 4u * (u32)level);
 }
 
@@ -172,9 +177,13 @@ void screens_title(Screens *s) {
     show(s, TITLE);
 }
 
+static u8 portrait(const Screens *s, u32 address) {
+    return rom_only(s->assets) ? s->assets->rom[address] : byte_at(s, address);
+}
+
 static void show_password(Screens *s) {
     u32 code = password(s, s->chapter);
-    for (int i = 0; i < 4; i++) s->faces[i] = byte_at(s, code + i);
+    for (int i = 0; i < 4; i++) s->faces[i] = portrait(s, code + i);
     show(s, PASSWORD_CARD);
 }
 
@@ -186,8 +195,10 @@ bool screens_after_level(Screens *s, const World *w, int time) {
     const Player *p = w->game.character ? &w->ast : &w->player;
     s->score = p->score;
     s->chapter = g->returnLevel;
-    if (g->gameOver) show(s, GAME_OVER);
-    else if (g->endKind == 8) show(s, TIME_UP);
+    if (g->endKind == 8 && (!g->gameOver || rom_only(s->assets))) {
+        show(s, TIME_UP);
+        s->finalTimeout = g->gameOver;
+    } else if (g->gameOver) show(s, GAME_OVER);
     else if (game_shows_tally(g)) {
         s->time = time;
         s->coins = p->coinBank;
@@ -219,6 +230,7 @@ static UiResult advance(Screens *s) {
         if (password(s, s->chapter)) { show_password(s); break; }
         if (s->chapter == 0 || s->screen == SOUVENIR) { show(s, INTRO); break; }
         goto resume;
+    case PASSWORD_ENTRY: screens_title(s); break;
     case PASSWORD_CARD:
         if (s->chapter % 4 == 0) { show(s, INTRO); break; }
         goto resume;
@@ -226,9 +238,14 @@ static UiResult advance(Screens *s) {
         if (s->pageNo == 0) { s->pageNo++; s->age = 0; break; }
         if (s->screen == CAESAR) { show(s, THE_END); break; }
         goto resume;
-    case GAME_OVER: case THE_END: show(s, CREDITS); break;
+    case GAME_OVER:
+        if (rom_only(s->assets)) screens_startup(s);
+        else show(s, CREDITS);
+        break;
+    case THE_END: show(s, CREDITS); break;
     case CREDITS: screens_title(s); break;
     case TIME_UP:
+        if (s->finalTimeout) { show(s, GAME_OVER); break; }
     resume:
         show(s, PLAY);
         return UI_RESUME;
@@ -256,38 +273,35 @@ UiResult screens_key(Screens *s, UiKey key) {
         if (key == UI_OK) return advance(s);
         if (key == UI_BACK) show(s, TITLE);
     } else if (s->screen == TITLE) {
-        int count = rom_only(s->assets) ? 5 : 4;
+        bool cart = rom_only(s->assets);
+        int count = cart ? 5 : 4;
         if (key == UI_BACK) return UI_QUIT;
         if (key == UI_UP) s->selection = (s->selection + count - 1) % count;
         if (key == UI_DOWN) s->selection = (s->selection + 1) % count;
-        if (rom_only(s->assets) && s->selection == 1) {
-            if (key == UI_LEFT || key == UI_RIGHT || key == UI_OK) {
-                int i = practice_index(s->startLevel);
-                s->startLevel = practice_levels[(i + (key==UI_LEFT?-1:1) + PRACTICE_COUNT)%PRACTICE_COUNT];
-            }
+        if (s->selection == 2 && (key == UI_LEFT || key == UI_RIGHT || key == UI_OK)) {
+            s->difficulty = (s->difficulty + (key == UI_LEFT ? 2 : 1)) % 3;
             return UI_STAY;
         }
-        if (s->selection == 2 && (key == UI_LEFT || key == UI_RIGHT || key == UI_OK))
-            s->difficulty = (s->difficulty + (key == UI_LEFT ? 2 : 1)) % 3;
         if (key != UI_OK) return UI_STAY;
         if (s->selection == count - 1) return UI_QUIT;
-        if (s->selection == 3) {
+        if (cart && s->selection == 3) {
             s->selection = 0;
             show(s, ROM_LANGUAGE);
             return UI_STAY;
         }
         if (s->selection == 0) {
-            if (!rom_only(s->assets)) s->startLevel = 0;
+            s->startLevel = 0;
             show(s, CHARACTER);
         }
         if (s->selection == 1) {
-            for (int i = 0; i < 4; i++) s->faces[i] = i & 1;
+            static const u8 initial[4] = {1, 0, 2, 4};
+            for (int i = 0; i < 4; i++) s->faces[i] = cart ? initial[i] : i & 1;
             s->slot = 0;
             s->invalid = false;
             show(s, PASSWORD_ENTRY);
         }
     } else if (s->screen == CHARACTER) {
-        if (key == UI_BACK) show(s, s->startLevel && !rom_only(s->assets) ? PASSWORD_ENTRY : TITLE);
+        if (key == UI_BACK) show(s, s->startLevel ? PASSWORD_ENTRY : TITLE);
         else if (key == UI_OK) {
             show(s, PLAY);
             return UI_START;
@@ -297,14 +311,16 @@ UiResult screens_key(Screens *s, UiKey key) {
         if (key == UI_BACK) screens_title(s);
         if (key == UI_LEFT) s->slot = (s->slot + 3) % 4;
         if (key == UI_RIGHT) s->slot = (s->slot + 1) % 4;
-        if (key == UI_UP || key == UI_DOWN)
-            s->faces[s->slot] = (u8)((s->faces[s->slot] + (key == UI_UP ? 1 : 5)) % 6);
+        if (key == UI_UP || key == UI_DOWN) {
+            bool increment = (key == UI_UP) != rom_only(s->assets);
+            s->faces[s->slot] = (u8)((s->faces[s->slot] + (increment ? 1 : 5)) % 6);
+        }
         if (key == UI_OK) {
             for (int i = 1; i < 20; i++) {
                 u32 code = password(s, i);
                 if (!code) continue;
                 int k = 0;
-                while (k < 4 && s->faces[k] == byte_at(s, code + k)) k++;
+                while (k < 4 && s->faces[k] == portrait(s, code + k)) k++;
                 if (k == 4) {
                     s->startLevel = i + 1;
                     show(s, CHARACTER);
@@ -334,10 +350,12 @@ UiResult screens_tick(Screens *s) {
     case TALLY:
         timeout = rom_only(s->assets) ? 240 + 5 * (s->time + s->collected + s->stars) : 180 + 2 * s->time;
         break;
-    case GAME_OVER: case THE_END: case TIME_UP: timeout = 440; break;
+    case PASSWORD_ENTRY: timeout = rom_only(s->assets) ? 1800 : 0; break;
+    case GAME_OVER: case TIME_UP: timeout = rom_only(s->assets) ? 0 : 440; break;
+    case THE_END: timeout = 440; break;
     case INTRO: case SOUVENIR: timeout = 700; break;
     case CAESAR: timeout = 420; break;
-    case PASSWORD_CARD: timeout = 600; break;
+    case PASSWORD_CARD: timeout = rom_only(s->assets) ? 7200 : 600; break;
     case CREDITS: timeout = 3600; break;
     default: break;
     }

@@ -1,11 +1,23 @@
-## SNES sprite, animation and sound fixes
+## Online co-op, Gear Lever updates and SNES fixes
 
-The fixes apply to the standalone European cartridge on Android, Windows and Linux.
+- **Linux** — Add this AppImage to Gear Lever once. Future stable releases can be
+  checked from Gear Lever. Download just the AppImage. The matching .zsync file is for update tools.
+- **Online co-op** — The launcher now has **Online host** and **Online join**.
+  Share a private invite and play through a [self-hosted Python relay](https://github.com/derlocke-ng/asterix-remastered/blob/v0.2.4/docs/online.md).
+  The relay needs UDP 29297. No public server is bundled. This is the first
+  online release, tested locally with two clients and simulated network faults.
+- **SNES** — Enter the four cartridge passwords with the original portraits.
+  The unrestricted stage chooser is in Debug. Time Up and Game Over now use
+  the gold falling letters. Confirm Game Over to restart the opening.
+- **Combat** — SNES behavior now uses the measured damage for ordinary Romans,
+  heavy guards and several hazards. The cartridge bull takes two, three or four
+  wall impacts on Easy, Medium or Hard.
+- **Saves** — PC, SNES and paired SNES + PC each have their own three slots.
+  The pause menu identifies the active group.
 
-- The Olympic runners carry javelins, the aiming meter shows the angle, and the broken hurdle uses its own sprite. Both heroes now carry a spear through the run-up and release it on the throw.
-- Horses, riders, rolling barrels, disguised Romans, falling platforms, catapults, rugby players and the bull use corrected animation frames. London fog no longer hides characters behind solid bands.
-- The sprint and hurdles use the event music. Listen for the start signal, crowd reaction, hoofbeats, barrel movement, water splashes and animals. Skidding, landing, punching an enemy and hitting a bonus block now have distinct sounds.
+Both heroes reached the credits on the tested solo campaign routes with DOS
+movement. Snes9x checks covered selected encounters, bonus entry and all four
+portrait codes. Other encounters and timing can still differ from the original.
 
-We sampled all 44 stage selections with each hero in Snes9x. The native tests also check 763 object frames and play both campaigns through the credits. Some poses and sound timings remain approximate.
-
-**Updating Android from v0.2.0 or later?** Install **Asterix-Obelix-Android.apk** over your current copy and tap **Update** to keep your saves, settings and imports.
+**Updating Android from v0.2.0 or later?** Install **Asterix-Obelix-Android.apk**
+over the current app and choose **Update** to keep your saves and settings.

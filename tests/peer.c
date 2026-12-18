@@ -25,7 +25,14 @@ static u16 keys(int player, int frame) {
     return IN_RIGHT | (frame % 35 < 12 ? IN_ATTACK : IN_RUN);
 }
 int main(int argc, char **argv) {
-    CHECK(argc == 2 && SDL_Init(0));
+    CHECK((argc == 2 || argc == 3) && SDL_Init(0));
+    char invite[INVITE_CAP];
+    const char *address = "127.0.0.1";
+    if (argc == 3) {
+        CHECK(!strcmp(argv[2], "--relay") && peer_invite(invite, address));
+        CHECK(peer_valid_address(invite, true) && !peer_valid_address(invite, false));
+        address = invite;
+    }
     Assets a;
     BasePalette pal;
     CHECK(assets_open(&a, argv[1]) && base_palette_load(&pal, &a));
@@ -34,10 +41,10 @@ int main(int argc, char **argv) {
         CHECK(entity_tables_load(&s->tables, &a));
         CHECK(world_init(&s->world, &a, &pal, &s->tables, "VILLAGE", 320, 200, 1));
         world_join(&s->world);
-        s->link = peer_open("127.0.0.1", !i, &s->world);
+        s->link = peer_open(address, !i, &s->world);
         CHECK(s->link);
     }
-    uint64_t deadline = SDL_GetTicks() + 10000;
+    uint64_t deadline = SDL_GetTicks() + 15000;
     for (int n = 0; sides[0].frame < 600 || sides[1].frame < 600; n++) {
         CHECK(SDL_GetTicks() < deadline);
         int i = n % 5 == 1;
@@ -56,6 +63,7 @@ int main(int argc, char **argv) {
             CHECK(!practice_step(&s->world, &settings, first, NULL));
         } while (s->world.drawPending);
         s->digest[s->frame++] = peer_digest(&s->world);
+        if (argc == 3 && i == 0) SDL_Delay(6);
     }
     CHECK(!memcmp(sides[0].digest, sides[1].digest, sizeof sides[0].digest));
     CHECK(sides[0].world.ast.x != sides[0].world.player.x);

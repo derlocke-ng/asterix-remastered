@@ -5,6 +5,9 @@
 #include "common.h"
 #include "practice.h"
 #include "touch.h"
+#include "peer.h"
+
+enum { OFFLINE, LAN_HOST, LAN_JOIN, ONLINE_HOST, ONLINE_JOIN, NETWORK_MODES };
 
 /* Saved settings keep their original order. */
 enum {
@@ -36,8 +39,8 @@ typedef struct {
     bool padActive, waitRelease;
     int continueSlot;
     bool showFilter;
-    int network; /* 0 offline, 1 host, 2 join. Session only. */
-    char address[16];
+    int network;
+    char address[INVITE_CAP]; /* Session only. Never persist an invite. */
     Touch touch;
     Practice practice; /* session only */
 } Preferences;

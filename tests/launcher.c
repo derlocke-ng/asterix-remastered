@@ -54,7 +54,19 @@ int main(int argc, char **argv) {
     CHECK(launcher(&p, 2, "launcher-join.bmp", NULL, NULL) && p.network == 2 &&
           !strcmp(p.address, "127.0.0.1"));
     click(295, 598);
-    CHECK(!launcher(&p, 2, NULL, NULL, NULL) && p.network == 0 && !p.practice.coop);
+    click(892, 505); /* Paste the server, generate and copy a fresh invite. */
+    click(892, 505);
+    click(827, 602);
+    CHECK(launcher(&p, 2, "launcher-online.bmp", NULL, NULL) && p.network == ONLINE_HOST);
+    CHECK(peer_valid_address(p.address, true));
+    char invite[INVITE_CAP];
+    SDL_strlcpy(invite, p.address, sizeof invite);
+    click(295, 598);
+    click(892, 505);
+    click(827, 602);
+    CHECK(launcher(&p, 2, NULL, NULL, NULL) && p.network == ONLINE_JOIN && !strcmp(p.address, invite));
+    click(295, 598);
+    CHECK(!launcher(&p, 2, NULL, NULL, NULL) && p.network == OFFLINE && !p.practice.coop && !*p.address);
     click(221, 220);
     click(887, 287);
     key(SDLK_DOWN);

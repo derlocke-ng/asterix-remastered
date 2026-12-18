@@ -311,19 +311,11 @@ static bool net_field(const Launcher *l) {
 static char *field(Launcher *l) {
     return net_field(l) ? l->prefs->address : l->path;
 }
-static bool valid_ip(const char *text) {
-    int groups = 0, digits = 0, num = 0;
-    for (; *text; text++) {
-        if (*text == '.' && digits) {
-            groups++;
-            digits = num = 0;
-            continue;
-        }
-        if (*text < '0' || *text > '9' || ++digits > 3) return false;
-        num = num * 10 + *text - '0';
-        if (num > 255) return false;
-    }
-    return groups == 3 && digits && num != 255;
+static bool online(const Launcher *l) {
+    return net_field(l) && l->prefs->network >= ONLINE_HOST;
+}
+static bool make_room(const Launcher *l) {
+    return net_field(l) && l->prefs->network == ONLINE_HOST;
 }
 static void paste(Launcher *l) {
     char *text = SDL_GetClipboardText();
@@ -331,7 +323,12 @@ static void paste(Launcher *l) {
         text[strcspn(text, "\r\n")] = 0;
         size_t n = strlen(text);
         if (net_field(l)) {
-            if (valid_ip(text)) SDL_strlcpy(l->prefs->address, text, sizeof l->prefs->address);
+            if (peer_valid_address(text, l->prefs->network == ONLINE_JOIN)) {
+                SDL_strlcpy(l->prefs->address, text, sizeof l->prefs->address);
+                l->cursor = (int)strlen(text);
+                l->selectAll = false;
+                l->notice = NULL;
+            } else l->notice = online(l) && !make_room(l) ? "Paste the complete invite." : "Use an IPv4 address.";
         } else if (n >= 2 && (*text == '"' || *text == '\'') && *text == text[n - 1]) {
             text[n - 1] = 0;
             choose(l, text + 1);
@@ -352,7 +349,11 @@ static void edit(Launcher *l, SDL_Keycode key, const char *text) {
     if (text) {
         int added = (int)strlen(text);
         if (added + n >= (int)(net_field(l) ? sizeof l->prefs->address : sizeof l->path)) return;
-        if (net_field(l) && strspn(text, ".0123456789") != (size_t)added) return;
+        if (net_field(l)) {
+            const char *allowed = l->prefs->network == ONLINE_JOIN ? ".0123456789abcdef#" : ".0123456789";
+            if (strspn(text, allowed) != (size_t)added) return;
+            l->notice = NULL;
+        }
         memmove(s + l->cursor + added, s + l->cursor, n - l->cursor + 1);
         memcpy(s + l->cursor, text, added);
         l->cursor += added;
@@ -390,7 +391,9 @@ static bool highlight(const Launcher *l, int id) {
 
 static void path_field(Launcher *l) {
     label(SMALL, 48, 461, MUTED,
-          net_field(l) ? (l->prefs->network == 1 ? "YOUR LOCAL IPV4 ADDRESS   /   TRUSTED NETWORK ONLY"
+          make_room(l) ? "RELAY IPV4   /   COPY A PRIVATE INVITE, THEN LAUNCH"
+          : online(l) ? "PRIVATE INVITE   /   PASTE FROM YOUR HOST"
+          : net_field(l) ? (l->prefs->network == LAN_HOST ? "YOUR LOCAL IPV4 ADDRESS   /   TRUSTED NETWORK ONLY"
                                                  : "HOST IPV4 ADDRESS   /   TRUSTED NETWORK ONLY")
                        : "FILE PATH");
     panel(48, 480, 778, 48, 8, l->editing || highlight(l, PATH_FIELD) ? GOLD : OUTLINE);
@@ -411,12 +414,15 @@ static void path_field(Launcher *l) {
     if (l->selectAll) rect(start, 490, width, 28, OUTLINE);
     if (!*s && !l->editing)
         label(BODY, 65, 504, 0x8293af,
-              net_field(l) ? "Enter address, e.g. 192.168.1.15" : "Type or paste a file or folder path");
+              make_room(l) ? "Enter your relay server address"
+              : online(l) ? "Paste the invite here"
+              : net_field(l) ? "Enter address, e.g. 192.168.1.15" : "Type or paste a file or folder path");
     else
-        label(BODY, start, 504, WHITE, s);
+        label(BODY, start, 504, WHITE, online(l) && !l->editing && strchr(s, '#') ? "Private invite ready" : s);
     if (l->editing && !l->selectAll && SDL_GetTicks() % 1000 < 600) rect(start + caret, 492, 2, 24, GOLD);
     SDL_SetRenderClipRect(ren, NULL);
-    button(840, 480, 112, 48, "Paste", highlight(l, PASTE), false, false);
+    bool copy = make_room(l) && *field(l);
+    button(840, 480, 112, 48, copy ? "Invite" : "Paste", highlight(l, PASTE), false, false);
 }
 
 static void game_page(Launcher *l) {
@@ -459,7 +465,8 @@ static void game_page(Launcher *l) {
         info = "Select Change file to use another copy";
     }
     if (net_field(l))
-        info = "Use matching game data. Esc leaves the session.";
+        info = l->notice ? l->notice : online(l) ? "Use the same game files and version. UDP 29297."
+                                                : "Use matching game data. Esc leaves the session.";
     else if (ready(l) && l->prefs->practice.coop)
         info = "P2 uses a gamepad or IJKL + U / O / P";
     label(HEADING, 230, 336, WHITE, title);
@@ -631,7 +638,9 @@ static void pause_page(Launcher *l) {
     snprintf(line, sizeof line, "Score  %d      Lives  %d      Stars  %d", p->score, p->lives, p->stars);
     label(BODY, 74, 371, MUTED, line);
     rect(74, 397, 428, 1, OUTLINE);
-    snprintf(line, sizeof line, "SAVE SLOT %d     /     %s", l->slot, w->assets->rom ? "SNES" : "PC");
+    SaveSource source = save_source(w->assets);
+    const char *group = source == SAVE_ROM ? "SNES" : source == SAVE_PAIRED ? "SNES + PC" : "PC";
+    snprintf(line, sizeof line, "SAVE SLOT %d     /     %s", l->slot, group);
     label(SMALL, 74, 422, GOLD, line);
     if (slot->valid)
         snprintf(line, sizeof line, "%s  /  %s  /  %d pts", slot->hero ? "Asterix" : "Obelix",
@@ -693,13 +702,15 @@ static void draw(Launcher *l) {
     label(SMALL, 105, 600, active ? WHITE : MUTED, l->paused ? "Resume" : "Quit");
     if (l->page == GAME && ready(l) && !l->paused) {
         button(220, 575, 222, 50,
-               l->prefs->network == 1    ? "2P  /  Host"
-               : l->prefs->network == 2  ? "2P  /  Join"
+               l->prefs->network == LAN_HOST ? "2P  /  LAN host"
+               : l->prefs->network == LAN_JOIN ? "2P  /  LAN join"
+               : l->prefs->network == ONLINE_HOST ? "2P  /  Online host"
+               : l->prefs->network == ONLINE_JOIN ? "2P  /  Online join"
                : l->prefs->practice.coop ? "2P  /  Local co-op"
                                          : "1P  /  Solo",
                highlight(l, PLAYERS), false, false);
         if (net_field(l)) {
-            label(SMALL, 480, 600, MUTED, l->prefs->network == 1 ? "P1  /  Obelix" : "P2  /  Asterix");
+            label(SMALL, 480, 600, MUTED, (l->prefs->network == LAN_HOST || make_room(l)) ? "P1  /  Obelix" : "P2  /  Asterix");
         } else if (l->slot)
             button(470, 575, 240, 50, "Continue last save", highlight(l, CONTINUE_GAME), false, false);
         else {
@@ -836,7 +847,12 @@ static int activate(Launcher *l, int id, int x) {
             check_path(l);
     }
     if (id == EXIT_BUTTON) return l->paused ? PLAY_GAME : CLOSE;
-    if (id == LAUNCH && net_field(l) && !valid_ip(l->prefs->address)) {
+    if (id == LAUNCH && net_field(l) && !peer_valid_address(l->prefs->address, online(l))) {
+        if (make_room(l) && peer_valid_address(l->prefs->address, false)) {
+            l->notice = "Press Invite to copy a private code before launching.";
+            l->focus = PASTE;
+            return STAY;
+        }
         switch_tab(l, GAME);
         return activate(l, PATH_FIELD, -1);
     }
@@ -850,15 +866,28 @@ static int activate(Launcher *l, int id, int x) {
     if (id == PLAYERS) {
         Preferences *p = l->prefs;
         if (p->practice.coop) {
-            p->network = 1;
+            p->network = LAN_HOST;
             p->practice.coop = false;
-        } else if (p->network)
-            p->network = (p->network + 1) % 3;
-        else
-            p->practice.coop = true;
+        } else if (p->network) {
+            if (p->network != LAN_HOST) SDL_memset(p->address, 0, sizeof p->address);
+            p->network = (p->network + 1) % NETWORK_MODES;
+        } else p->practice.coop = true;
+        l->notice = NULL;
         l->focus = PLAYERS;
     }
-    if (id == PASTE) paste(l);
+    if (id == PASTE && make_room(l) && *field(l)) {
+        char *addr = l->prefs->address;
+        if (!peer_valid_address(addr, true)) {
+            char invite[INVITE_CAP];
+            if (!peer_invite(invite, addr)) {
+                l->notice = "Cannot create invite. Check the relay IPv4 address.";
+                return STAY;
+            }
+            SDL_strlcpy(addr, invite, sizeof l->prefs->address);
+        }
+        l->notice = SDL_SetClipboardText(addr) ? "Invite copied. Share privately, then launch."
+                                              : "Clipboard unavailable. Select the field to see the invite.";
+    } else if (id == PASTE) paste(l);
     if (id == RESET_KEYS) bindings_default(l->prefs);
     if (id >= BIND && id < GROUP) l->capture = l->focus = id;
     if (id >= GROUP && id < STAGE) select_group(l, id - GROUP);

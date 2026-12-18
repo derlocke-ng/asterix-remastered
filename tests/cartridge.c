@@ -268,6 +268,22 @@ static void check_tally(Framebuffer *f, int hero) {
     CHECK(p->coinBank == 3 && p->score == 5400 && p->lives == lives + 1);
 }
 
+/* First unopposed contact on each road, compared with both PAL heroes. */
+static void check_damage(int hero) {
+    static const int normal[] = {5, 6, 8};
+    for (int difficulty = 0; difficulty < 3; difficulty++) {
+        for (int heavy = 0; heavy < 2; heavy++) {
+            CHECK(practice_start(&w, heavy ? 10 : 0, difficulty, hero));
+            Player *p = world_player(&w);
+            Practice input = {.snes = true};
+            CHECK(p->health == 40);
+            for (int i = 0; i < 1400 && p->health == 40; i++)
+                CHECK(!practice_step(&w, &input, IN_RIGHT | IN_RUN, NULL));
+            CHECK(p->health == 40 - normal[difficulty] * (heavy + 1));
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     Assets a;
     BasePalette pal;
@@ -287,11 +303,13 @@ int main(int argc, char **argv) {
     screens_render(&ui, &f);
     CHECK(ui.bg.pixels && f.px[68 * 320 + 80]);
     screens_key(&ui, UI_DOWN);
-    for (int i = 1; i <= PRACTICE_COUNT; i++) {
-        screens_key(&ui, UI_RIGHT);
-        CHECK(ui.startLevel == practice_levels[i % PRACTICE_COUNT]);
-    }
-    screens_key(&ui, UI_UP);
+    screens_key(&ui, UI_RIGHT);
+    CHECK(ui.startLevel == 0);
+    screens_key(&ui, UI_OK);
+    CHECK(ui.screen == PASSWORD_ENTRY);
+    CHECK(ui.faces[0] == 1 && ui.faces[1] == 0 && ui.faces[2] == 2 && ui.faces[3] == 4);
+    screens_key(&ui, UI_BACK);
+    CHECK(ui.screen == TITLE && ui.selection == 0);
     screens_key(&ui, UI_OK);
     CHECK(ui.screen == CHARACTER);
     screens_key(&ui, UI_RIGHT);
@@ -299,6 +317,7 @@ int main(int argc, char **argv) {
     const ViewLayers layers = {.showBg = true, .showFg = true, .showMap = true, .showEntities = true};
     Practice p = {.snes = true};
     for (int hero = 0; hero < 2; hero++) {
+        check_damage(hero);
         check_tally(&f, hero);
         check_clock(hero);
         check_events(hero);

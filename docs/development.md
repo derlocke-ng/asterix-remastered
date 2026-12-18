@@ -39,7 +39,11 @@ Set `AO_UNSIGNED=1` for the aligned, unsigned APK used by CI.
 Keep game files outside the checkout. Supply a PC file to enable the campaign,
 practice, audio, save and launcher integration checks. The optional ROM enables independent cartridge checks and, when PC data is
 available, paired cartridge campaign and save checks. Add
-`-DASTERIX_LOOPBACK_TESTS=ON` to test direct co-op on UDP loopback port 29296.
+`-DASTERIX_LOOPBACK_TESTS=ON` to test direct and relayed co-op with Python 3 on
+loopback UDP ports 29296 and 29297. See [online play](online.md) for hosting.
+The client uses the unmodified monocypher.c and monocypher.h from
+[Monocypher 4.0.3](https://monocypher.org/download/), under CC0-1.0.
+The Python relay uses the standard library.
 
 ```sh
 cmake -S . -B build -DASTERIX_TEST_DATA="/path/to/PC.iso" \
@@ -213,9 +217,12 @@ is `major × 10000000 + minor × 100000 + patch`. For example, versions 0.2.0
 and 0.2.1 use 200000 and 200001. Minor must be below 100 and patch below 100000.
 
 For a local package build on Linux, first build a static-SDL Release as above.
-Install Python 3, curl, binutils, squashfs-tools and Zig 0.13.0. Then run
+Install Python 3, curl, binutils, squashfs-tools, zsync and Zig 0.13.0. Then run
 `tools/build-release.sh`. Set `ZIG` to the compiler path if necessary.
 The script verifies downloaded dependencies, cross-compiles with Zig and the
 official SDL MinGW package, and writes fixed-name and versioned downloads
-with SHA-256 checksums in `dist/`. If an upstream file changes, verify the
+with SHA-256 checksums in `dist/`. Both AppImage names share the same
+embedded GitHub update source. Publish the single versioned AppImage.zsync
+next to its matching AppImage so Gear Lever can select the file and compare
+its SHA-1 digest. If an upstream file changes, verify the
 new archive and test it before updating the checksum.

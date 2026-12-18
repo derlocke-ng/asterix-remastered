@@ -5,11 +5,11 @@
 
 /* Standalone European cartridge presentation. Decode each static layer
  * once. The scene clock runs at 60 Hz and the cartridge cues at 50 Hz. */
-enum { WORD_O, WORD_A, AMP, DOG, BOAR, BUSH, BUTTERFLY, WALK, RUN, AST_RUN, SKID, ROMAN, HIT, BANKS };
+enum { WORD_O, WORD_A, AMP, DOG, BOAR, BUSH, BUTTERFLY, WALK, RUN, AST_RUN, SKID, ROMAN, HIT, PORTRAITS, BANKS };
 typedef struct RomIntro {
     SprBank bank[BANKS];
-    Blob font, tally;
-    LbmImage still[4];
+    Blob font, tally, letters;
+    LbmImage still[5];
     const u8 *story[4];
     int lines[4];
 } RomIntro;
@@ -60,10 +60,33 @@ static void standard(Framebuffer *f, const Blob *tiles) {
         tile(f, tiles, tips[i][2], tips[i][0] * 8, tips[i][1] * 8 - 13, 4, 64);
 }
 
+/* The border is a mirrored layer over the password map. Shorten its
+ * straight sides by two rows for the 200-line menu canvas. */
+static void password_frame(Framebuffer *f, const Blob *tiles, const u8 *rom) {
+    static const int edge[][3] = {{0, 0, 403}, {0, 0, 405}, {406, 407, 405},
+                                 {406, 408, 409}, {406, 410, 411}, {406, 410, 0}};
+    for (int i = 0; i < 4; i++) {
+        int flags = i << 14;
+        for (int y = 0; y < 12; y++) {
+            for (int x = 1; x < 16; x++) {
+                int id = x < 4 ? edge[y < 5 ? y : 5][x - 1] : y == 0 ? 404 : 0;
+                if (id) tile(f, tiles, id | flags, (i & 1 ? 31 - x : x) * 8,
+                             4 + (i & 2 ? 23 - y : y) * 8, 4, 48);
+            }
+        }
+    }
+    static const u8 heading[2][8] = {{60, 1, 65, 65, 73, 28, 63, 7}, {81, 30, 87, 87, 95, 58, 85, 36}};
+    Blob font = cartridge_resource(rom, 0x12eada, 0);
+    for (int y = 0; y < 2; y++)
+        for (int x = 0; x < 16; x++)
+            tile(f, &font, heading[y][x / 2] + x % 2, 64 + 8 * x, 28 + y * 8, 4, 112);
+    free(font.data);
+}
+
 static void load_still(Screens *s, Screen screen) {
-    static const unsigned maps[] = {0x16e451, 0x172a47, 0x177e1f, 0x14e420};
-    static const unsigned graphics[] = {0x160000, 0x12b808, 0x159bcd, 0x4b8df};
-    int i = screen - ROM_LEGAL, bits = i ? 4 : 2;
+    static const unsigned maps[] = {0x16e451, 0x172a47, 0x177e1f, 0x14e420, 0x144502};
+    static const unsigned graphics[] = {0x160000, 0x12b808, 0x159bcd, 0x4b8df, 0x7300f};
+    int i = screen == PASSWORD_ENTRY ? 4 : screen - ROM_LEGAL, bits = i ? 4 : 2;
     const u8 *rom = s->assets->rom;
     LbmImage *image = &s->opening->still[i];
     Framebuffer f;
@@ -75,13 +98,20 @@ static void load_still(Screens *s, Screen screen) {
         int id = rd16le(map.data + 2 * j), y = j / 32 * 8;
         /* Remove blank margins to fit a 200-line page without resampling
          * either the legal text or the four framed flags. */
-        int shift = i ? 13 : y >= 176 ? 18 : y >= 88 ? 10 : 1;
+        int shift = i == 4 ? (y < 112 ? 4 : 20) : i ? 13 : y >= 176 ? 18 : y >= 88 ? 10 : 1;
         tile(&f, &tiles, id, j % 32 * 8, y - shift, bits, ((id >> 10) & 7) << bits);
     }
     u8 *p = image->cmap;
     if (i == 0)
         colours(p, 0, rom + 0x17ce57, 16);
-    else if (i == 3) {
+    else if (i == 4) {
+        colours(p, 48, rom + 0x17cd25, 16);
+        colours(p, 64, rom + 0x17cd03, 16);
+        colours(p, 112, rom + 0x17cdad, 16);
+        password_frame(&f, &tiles, rom);
+        colours(p, 144, rom + 0x17cf89, 16);
+        colours(p, 8, rom + 0x17cd8b, 4);
+    } else if (i == 3) {
         for (int k = 0; k < 5; k++)
             colours(p, 48 + 16 * k, rom + 0x179145 + 33 * k, 16);
         colours(p, 0, rom + 0x17cd8b, 4);
@@ -103,6 +133,7 @@ void rom_intro_init(Screens *s) {
     RomIntro *a = s->opening = xcalloc(1, sizeof *a);
     a->font = cartridge_resource(rom, 0x16a682, 0);
     a->tally = cartridge_resource(rom, 0x13130c, 0);
+    a->letters = cartridge_resource(rom, 0x12d710, 0);
     for (int i = 0; i < 4; i++) {
         load_still(s, ROM_LEGAL + i);
         size_t start = rd16le(rom + 0x3ef0 + i * 4) & 32767;
@@ -120,6 +151,8 @@ void rom_intro_init(Screens *s) {
     rom_hero_bank(&a->bank[SKID], rom, 0, 10);
     rom_scene_bank(&a->bank[ROMAN], rom, 112, 224);
     rom_scene_bank(&a->bank[HIT], rom, 126, 240);
+    rom_scene_bank(&a->bank[PORTRAITS], rom, 121, 144);
+    load_still(s, PASSWORD_ENTRY);
 }
 
 void rom_intro_free(Screens *s) {
@@ -127,10 +160,11 @@ void rom_intro_free(Screens *s) {
     if (!a) return;
     for (int i = 0; i < BANKS; i++)
         spr_free(&a->bank[i]);
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < 5; i++)
         lbm_free(&a->still[i]);
     free(a->font.data);
     free(a->tally.data);
+    free(a->letters.data);
     free(a);
     s->opening = NULL;
 }
@@ -241,6 +275,38 @@ static void strip(Screens *s, int x, int row, int first, int n) {
         tile(&s->page, &s->opening->tally, first + i, 32 + x + 8 * i, 8 * row - 1, 4, first < 65 ? 32 : 48);
 }
 
+/* Each letter starts ten PAL frames after the previous one. These are the
+ * observed vertical positions until it comes to rest on scanline 72. */
+static void loss(Screens *s, int t) {
+    static const i8 bounce[] = {
+        -16, -15, -14, -13, -11, -9, -7, -5, -3, 0, 3, 6, 10, 14, 18, 22, 26, 31, 36,
+        41, 47, 53, 59, 65, 71, 68, 65, 61, 58, 55, 52, 49, 47, 45, 43, 42, 40, 39,
+        38, 38, 37, 37, 37, 37, 37, 38, 39, 40, 42, 44, 46, 48, 50, 53, 56, 59, 63,
+        67, 71, 69, 66, 64, 61, 59, 57, 56, 54, 53, 52, 52, 51, 51, 51, 51, 51, 52,
+        53, 54, 56, 58, 60, 62, 64, 67, 70, 70, 68, 67, 65, 64, 63, 62, 62, 62, 62,
+        62, 63, 64, 65, 66, 67, 69, 71, 71, 70, 69, 69, 69, 69, 69, 70, 70, 71,
+    };
+    static const u8 over[][2] = {{0, 65}, {1, 78}, {2, 91}, {3, 104}, {4, 136}, {5, 149}, {3, 162}, {6, 175}};
+    static const u8 time[][2] = {{7, 68}, {8, 81}, {2, 94}, {3, 107}, {9, 133}, {10, 146}, {11, 159}};
+    bool final = s->screen == GAME_OVER;
+    const u8 (*letters)[2] = final ? over : time;
+    const u8 *rom = s->assets->rom;
+    fb_clear(&s->page, 0);
+    memset(s->palette, 0, 3);
+    colours(s->palette, 32, rom + 0x17cf67, 16);
+    colours(s->palette, 48, rom + 0x17c00d, 16);
+    for (int i = 0; i < (final ? 8 : 7) && t >= 0; i++, t -= 10) {
+        int y = t < (int)sizeof bounce ? bounce[t] : 72;
+        int x = 32 + letters[i][1], first = 51 + 4 * letters[i][0];
+        for (int k = 0; k < 4; k++)
+            tile(&s->page, &s->opening->letters, first + k, x + 8 * (k % 2), y + 8 * (k / 2), 4, 32);
+    }
+    if (final) {
+        strip(s, 72, 18, 81, 5);
+        rom_number(&s->page, rom + 0x1439c6, 160, 144, s->score, 6);
+    }
+}
+
 static int counted(int t, int max) {
     return t < 0 ? 0 : t > max ? max : t;
 }
@@ -307,25 +373,22 @@ static void option(Screens *s, int cx, int y, const char *text, bool selected) {
 }
 
 static void title(Screens *s, int t) {
-    /* Keep the native map and difficulty shortcuts on the cartridge title. */
     static const char *const labels[][8] = {
-        {"JOUER", "FACILE", "MOYEN", "DIFFICILE", "LANGUE", "QUITTER", "CHOISIS TON HEROS", "CARTE"},
-        {"START GAME", "EASY", "MEDIUM", "HARD", "LANGUAGE", "EXIT", "CHOOSE YOUR HERO", "MAP"},
-        {"SPIEL STARTEN", "LEICHT", "MITTEL", "SCHWER", "SPRACHE", "ENDE", "W#HLE DEINEN HELDEN", "KARTE"},
-        {"JUGAR", "FACIL", "MEDIO", "DIFICIL", "IDIOMA", "SALIR", "ELIGE TU HEROE", "MAPA"}};
+        {"JOUER", "MOT DE PASSE", "FACILE", "MOYEN", "DIFFICILE", "LANGUE", "QUITTER", "CHOISIS TON HEROS"},
+        {"START GAME", "PASSWORD", "EASY", "MEDIUM", "HARD", "LANGUAGE", "EXIT", "CHOOSE YOUR HERO"},
+        {"SPIEL STARTEN", "PASSWORT", "LEICHT", "MITTEL", "SCHWER", "SPRACHE", "ENDE", "W#HLE DEINEN HELDEN"},
+        {"JUGAR", "CLAVE", "FACIL", "MEDIO", "DIFICIL", "IDIOMA", "SALIR", "ELIGE TU HEROE"}};
     const char *const *l = labels[s->language];
     logo(s, 0, s->screen == TITLE ? t : 100);
     colours(s->palette, 8, s->assets->rom + 0x17cd8b, 4);
     memcpy(s->palette + 12 * 3, s->palette + 8 * 3, 12);
     memset(s->palette + 13 * 3, 255, 3);
     if (s->screen == TITLE) {
-        char map[32];
-        snprintf(map, sizeof map, "%s  %s", l[7], level_exe_name(s->startLevel));
-        const char *options[] = {l[0], map, l[1 + s->difficulty], l[4], l[5]};
+        const char *options[] = {l[0], l[1], l[2 + s->difficulty], l[5], l[6]};
         for (int i = 0; i < 5; i++)
             option(s, 160, 88 + 19 * i, options[i], i == s->selection);
     } else {
-        option(s, 160, 84, l[6], false);
+        option(s, 160, 84, l[7], false);
         for (int i = 0; i < 2; i++) {
             int x = 95 + i * 130;
             idle(s, i, t / 9, x, 175);
@@ -367,12 +430,26 @@ static void message(Screens *s) {
 bool rom_intro_draw(Screens *s) {
     if (!s->opening) return false;
     int t = (int)(s->age * 5 / 6);
-    if (s->screen >= ROM_LEGAL && s->screen <= ROM_STORY) {
-        const LbmImage *image = &s->opening->still[s->screen - ROM_LEGAL];
+    bool password = s->screen == PASSWORD_ENTRY || s->screen == PASSWORD_CARD;
+    if (password || (s->screen >= ROM_LEGAL && s->screen <= ROM_STORY)) {
+        const LbmImage *image = &s->opening->still[password ? 4 : s->screen - ROM_LEGAL];
         memcpy(s->palette, image->cmap, 768);
         fb_clear(&s->page, 0);
         for (int y = 0; y < 200; y++)
             memcpy(s->page.px + y * 320 + 32, image->pixels + y * 256, 256);
+        if (password) {
+            for (int i = 0; i < 4; i++)
+                actor(s, PORTRAITS, s->faces[i], 57 + 48 * i, 132, false);
+            if (s->screen == PASSWORD_ENTRY)
+                actor(s, PORTRAITS, 6, 57 + 48 * s->slot, 132, false);
+            if (s->screen == PASSWORD_CARD) {
+                size_t record = 0xec71 + 8 * (s->chapter / 4 - 1);
+                const u8 *name = s->assets->rom + rd16le(s->assets->rom + record + 5) + 3;
+                int n = 0;
+                while (n < 8 && name[n]) n++;
+                lettering(s, 160, 159, name, n, 8);
+            } else if (s->invalid) lettering(s, 160, 159, (const u8 *)"?", 1, 8);
+        }
         if (s->screen == ROM_LEGAL) logo(s, 6, 100);
         if (s->screen == ROM_LANGUAGE)
             actor(s, DOG, t % 90 < 78 ? 0 : 1 + (t / 6) % 2, 96, 28 + s->language * 48, false);
@@ -385,6 +462,10 @@ bool rom_intro_draw(Screens *s) {
     }
     if (s->screen == ROM_CHASE) {
         chase(s, t);
+        return true;
+    }
+    if (s->screen == TIME_UP || s->screen == GAME_OVER) {
+        loss(s, t);
         return true;
     }
     if (s->screen == TALLY) {

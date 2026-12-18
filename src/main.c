@@ -450,13 +450,15 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
         session.value[DIFFICULTY] = 1;
         session.continueSlot = 0;
         opt.address = prefs->address;
-        opt.host = prefs->network == 1;
+        opt.host = prefs->network == LAN_HOST || prefs->network == ONLINE_HOST;
         opt.menu = false;
         opt.fbW = 320;
         opt.fbH = 200;
         opt.haveCam = false;
         opt.levelName = "VILLAGE";
-        return run_source(opt, &session, quit, renderer, resize, home);
+        int result = run_source(opt, &session, quit, renderer, resize, home);
+        if (prefs->network >= ONLINE_HOST) SDL_memset(prefs->address, 0, sizeof prefs->address);
+        return result;
     }
     opt.dataPath = prefs->path;
     int slot = prefs->continueSlot;
@@ -649,11 +651,11 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
         world_join(&g_w);
         link = peer_open(opt.address, opt.host, &g_w);
         if (!link) {
-            logw("Unable to open direct co-op at %s", opt.address);
+            logw("Unable to open co-op connection");
             running = false;
             result = 1;
         } else
-            printf("%s %s, UDP 29296\n", opt.host ? "Hosting on" : "Joining", opt.address);
+            printf("%s co-op, %s\n", strchr(opt.address, '#') ? "Relay" : "Direct", opt.host ? "host" : "guest");
     }
     while (running) {
         SDL_Event e;
@@ -870,7 +872,7 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
                 int status = peer_step(link, &g_w, in, &first, &second);
                 video.networkStatus = peer_status(link);
                 if (status < 0) {
-                    logw("Direct co-op: %s", video.networkStatus);
+                    logw("Co-op: %s", video.networkStatus);
                     running = false;
                     result = 1;
                     break;
@@ -923,9 +925,9 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
     if (result && opt.address && !opt.frames)
         SDL_ShowSimpleMessageBox(
             SDL_MESSAGEBOX_WARNING, AO_TITLE,
-            link ? peer_status(link) : "Check the local IPv4 address and UDP port 29296.", video.win);
+            link ? peer_status(link) : "Check the invitation or LAN address.", video.win);
     if (link) {
-        printf("Direct co-op: frame %u state %08x\n", g_w.frame, peer_digest(&g_w));
+        printf("Co-op: frame %u state %08x\n", g_w.frame, peer_digest(&g_w));
         peer_close(link);
     }
     if (opt.shot) video_screenshot(&video, opt.shot);

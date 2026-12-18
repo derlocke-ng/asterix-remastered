@@ -2,7 +2,13 @@
 #define AO_PEER_H
 #include "world.h"
 typedef struct Peer Peer;
-/* Direct co-op on a trusted network. Each side owns a copy of the game.
+/* A local address selects LAN play. An IPv4#secret invite selects a relay.
+ * Neither the invite nor its secret should be logged or persisted. */
+enum { INVITE_CAP = 50 };
+bool peer_invite(char out[INVITE_CAP], const char *address);
+bool peer_valid_address(const char *text, bool relay);
+
+/* Each side owns a copy of the game.
  * The wire format contains only version/media checks, timing and controls. */
 Peer *peer_open(const char *address, bool host, const World *w);
 void peer_close(Peer *peer);

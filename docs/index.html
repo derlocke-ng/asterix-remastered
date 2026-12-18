@@ -104,11 +104,12 @@
         <p>Start a new solo game to see the copyright screen, Infogrames logo and six language flags. Follow the scrolling story across the map, then watch the chase in the forest. A save takes you straight back to the action.</p>
         <p>The Village is Act 0. The Crossing is Act 1. Bonus stages, side rooms and stadium events show the act they belong to. A short caption lets you keep moving in places that had no title card.</p>
         <p>Listen to the Village theme or watch the opening chase. We ran the original in DOSBox and <a href="https://github.com/derlocke-ng/asterix-remastered/blob/v0.2.0/docs/dosbox-comparison.md">compared the music and animation timing</a>. The port plays the DOS score on nine mono FM voices with the original instrument banks. If only Windows MIDI tracks are available, it plays those too.</p>
-        <p>On Linux, look for the same winged helmet as on Android. If your application menu still shows a disc, refresh the entry in your AppImage manager.</p>
+        <p>For Linux updates, add the v0.2.4 or newer AppImage to Gear Lever once. It can check for future stable releases. You only need the AppImage.</p>
       </details>
       <details><summary>Can I use a SNES cartridge dump?</summary>
         <p>Use the European <i>Asterix &amp; Obelix</i> (.sfc, .smc or a single-ROM ZIP). The separate game called <i>Asterix</i> is incompatible. You can open the cartridge on its own.</p>
         <p>For a new solo game, use Up and Down to pick a flag. Press Enter or A to confirm. Press again to skip a scene. Choose <b>Language</b> at the title to replay the opening in French, English, German or Spanish.</p>
+        <p>Choose <b>Password</b> to enter the four portraits shown between regions. The Debug tab keeps all 44 stages available. PC, SNES and SNES + PC each keep three separate save slots.</p>
         <p>Both heroes reached the credits with the cartridge alone on Medium, using DOS movement and the original playfield. Tests with SNES movement cover the start of all 44 stages. The forest chase, menu layout, sound mix and some collisions still differ from the console.</p>
       </details>
       <details id="hud"><summary>Why does the HUD look different?</summary>
@@ -120,7 +121,8 @@
       </details>
       <details><summary>How can I play with a friend?</summary>
         <p>On Windows, Linux or Android, cycle <b>1P / Solo</b> to local play. Connect two pads, or use a keyboard or touch for player one and a pad for player two.</p>
-        <p>For experimental LAN play, use the same build and game files. Choose <b>Host</b> and <b>Join</b> and enter the host’s local IPv4 address on both devices. Use a trusted private network only. Traffic on UDP 29296 has no authentication or encryption.</p>
+        <p>For internet play, use matching builds and game files with a <a href="https://github.com/derlocke-ng/asterix-remastered/blob/main/docs/online.md">self-hosted relay</a>. Choose <b>Online host</b>, enter the server address and press <b>Invite</b>. Your friend chooses <b>Online join</b> and pastes the private invite. The server needs UDP 29297.</p>
+        <p>For LAN play, use the same build and game files. Choose <b>LAN host</b> and <b>LAN join</b> and enter the host’s local IPv4 address on both devices. Use a trusted private network only. Traffic on UDP 29296 has no authentication or encryption.</p>
       </details>
     </div>
   </section>
@@ -166,7 +168,7 @@
   <section id="story" class="wrap section">
     <div class="eyebrow">Making of</div><h2>From the browser to the bank vault</h2>
     <div class="story">
-      <article><h3>The first prototype</h3><p>It started in JavaScript. Phaser handled movement and Gun.js connected players in shared rooms. The tricky part was getting a jump to land on the same pixel, every time. The prototype’s arcade physics kept drifting from the original.</p><p>The move to C and SDL3 gave the project control over each game tick. Today the LAN preview exchanges button presses. Both games wait for the same inputs before stepping forward.</p></article>
+      <article><h3>The first prototype</h3><p>It started in JavaScript. Phaser handled movement and Gun.js connected players in shared rooms. The tricky part was getting a jump to land on the same pixel, every time. The prototype’s arcade physics kept drifting from the original.</p><p>The move to C and SDL3 gave the project control over each game tick. Today the port exchanges button presses over a LAN or through an encrypted connection via a relay. Both games wait for the same inputs before stepping forward.</p></article>
       <article><h3>Eleven stubborn safes</h3><p>The bank looked finished until it was time to get out. You need to push barrels into position, reach each safe and release a charged punch. When you climb out of the vault and return, the open safes have to stay open.</p><p>On the PC route, the eleventh safe reveals Zurix. That whole sequence is now part of the campaign test.</p></article>
       <article><h3>Missing on purpose</h3><p>Each hero clears 24 hurdles over three attempts in the automated Olympic runs. A separate test deliberately misses a jump. It checks that the runner falls, recovers and gets moving again.</p><p>Both heroes have made it from the title screen to the credits on Medium with DOS movement and the original playfield. Widescreen can still change when enemies appear.</p></article>
     </div>

@@ -21,7 +21,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ninja-build zlib1g-dev squashfs-tools libx11-dev libxext-dev libxrandr-dev \
+            ninja-build zlib1g-dev squashfs-tools zsync libx11-dev libxext-dev libxrandr-dev \
             libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxkbcommon-dev \
             libwayland-dev wayland-protocols libdecor-0-dev libdrm-dev libgbm-dev \
             libegl-dev libgl-dev libasound2-dev libpulse-dev libudev-dev libdbus-1-dev \
@@ -40,6 +40,7 @@ jobs:
           name: packages
           path: |
             dist/*.AppImage
+            dist/*.AppImage.zsync
             dist/*.zip
             dist/SHA256SUMS.txt
           if-no-files-found: error
@@ -171,4 +172,4 @@ jobs:
           )
           gh release create "v$VERSION" --target "$GITHUB_SHA" --latest \
             --title "Asterix & Obelix Remastered v$VERSION" --notes-file docs/release-notes.md \
-            dist/*.apk dist/*.zip dist/*.AppImage dist/SHA256SUMS.txt
+            dist/*.apk dist/*.zip dist/*.AppImage dist/*.AppImage.zsync dist/SHA256SUMS.txt
