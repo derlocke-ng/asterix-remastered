@@ -114,7 +114,36 @@ static void touchscreen(void) {
     e.tfinger.y = 51.f / 270;
     CHECK(touch_event(&t, &e, 480.f / 270, true) == SDLK_ESCAPE);
 }
+static void relay_addresses(void) {
+    char invite[INVITE_CAP];
+    CHECK(peer_invite(invite, AO_DEFAULT_RELAY));
+    CHECK(peer_valid_address(invite, true) && !peer_valid_address(invite, false));
+    CHECK(peer_valid_server("Game-1.example.org.") && peer_valid_server("localhost"));
+    CHECK(peer_valid_address("127.0.0.1", false) && peer_invite(invite, "127.0.0.1"));
+    CHECK(peer_valid_address(invite, true) && !peer_valid_address(AO_DEFAULT_RELAY, false));
+    CHECK(!peer_valid_address("example.org#123", true));
+    CHECK(!peer_valid_address("example.org#0123456789abcdef0123456789abcdef#", true));
+    CHECK(!peer_valid_address("example.org#0123456789abcdef0123456789abcdeg", true));
+    static const char *invalid[] = {"", ".", ".foo", "a..b", "-relay", "relay-.example.org",
+                                    "https://example.org", "example.org:29297", "example.org/path",
+                                    "bad host", "relay#secret", "400.0.1.1", "0.0.0.0", "224.1.2.3",
+                                    "localhost..", "192.168.1", "host_name"};
+    for (size_t i = 0; i < sizeof invalid / sizeof *invalid; i++) CHECK(!peer_valid_server(invalid[i]));
+    char name[256];
+    memset(name, 'a', sizeof name);
+    name[63] = name[127] = name[191] = name[253] = '.';
+    name[254] = 0;
+    CHECK(peer_invite(invite, name) && strlen(invite) == INVITE_CAP - 1);
+    CHECK(peer_valid_address(invite, true));
+    name[253] = 'a';
+    CHECK(!peer_valid_server(name));
+    name[253] = 0;
+    name[63] = 'a';
+    CHECK(!peer_valid_server(name));
+}
+
 int main(int argc, char **argv) {
+    relay_addresses();
     touchscreen();
     CHECK(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD));
     SDL_Window *window = NULL;

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Small, in-memory relay for two-player private rooms. No game files needed."""
 import argparse
+import signal
 import socket
 import time
 
@@ -72,7 +73,13 @@ def serve(bind):
                     pass  # The clients can recover from dropped datagrams.
 
 
+def stop(signum, frame):
+    # PID 1 in a container needs an explicit handler for docker/podman stop.
+    raise SystemExit(0)
+
+
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, stop)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bind", default="127.0.0.1", help="IPv4 interface to listen on")
     try:

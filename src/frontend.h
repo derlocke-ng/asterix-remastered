@@ -40,6 +40,7 @@ typedef struct {
     int continueSlot;
     bool showFilter;
     int network;
+    char relay[RELAY_HOST_CAP]; /* Host preference, never taken from a guest invite. */
     char address[INVITE_CAP]; /* Session only. Never persist an invite. */
     Touch touch;
     Practice practice; /* session only */

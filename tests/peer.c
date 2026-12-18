@@ -29,7 +29,7 @@ int main(int argc, char **argv) {
     char invite[INVITE_CAP];
     const char *address = "127.0.0.1";
     if (argc == 3) {
-        CHECK(!strcmp(argv[2], "--relay") && peer_invite(invite, address));
+        CHECK(!strcmp(argv[2], "--relay") && peer_invite(invite, "localhost"));
         CHECK(peer_valid_address(invite, true) && !peer_valid_address(invite, false));
         address = invite;
     }

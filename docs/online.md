@@ -7,10 +7,12 @@ game state travel between players.
 
 ## Play with a friend
 
-1. Ask the person running the relay for its IPv4 address. This release has no hosted server.
-2. Select your game in the launcher. Cycle **1P / Solo** to **Online host**.
-   Type or paste the server address, press **Invite**, then send the copied
-   invite privately to your friend. Press **Launch game**.
+1. Select your game in the launcher. Cycle **1P / Solo** to **Online host**.
+   The server field starts with `asterix.kiwi-network.eu`. To use another
+   relay, replace it with a hostname or IPv4 address, without a scheme or port.
+   The launcher remembers your choice.
+2. Press **Invite**, send the copied invite privately to your friend and press
+   **Launch game**. The invite includes the server address.
 3. On the other device, select the same game and **Online join**. Press **Paste**
    with the complete invite on the clipboard, then **Launch game**. Join within
    a minute. The host plays Obelix and the guest plays Asterix.
@@ -27,22 +29,69 @@ story and scoring screens. Saving, cheats and rewind are disabled.
 
 ## Run a relay
 
-A small machine with Python 3 and a reachable IPv4 address is enough. Use
-[tools/relay.py](../tools/relay.py) from the same release. It needs no game files
-or additional Python packages. To test on one machine, run the script with
-no arguments and enter `127.0.0.1` in the launcher.
+Only the relay needs to be reachable. Players make outbound UDP connections.
+The relay needs no game files, database or persistent volume. Pick one of the
+following deployment methods.
 
-For internet play, allow inbound **UDP 29297** on the server and run the
-following as an unprivileged user. Use a specific interface address in place of
-`0.0.0.0` to limit which interfaces accept packets.
+### Docker or Podman
+
+On a Linux server, download the matching image from the
+[latest stable release](https://github.com/derlocke-ng/asterix-remastered/releases/latest).
+Use `amd64` for Intel and AMD 64-bit machines or `arm64` for 64-bit ARM.
+These are compressed container images. Load the archive directly.
+
+```sh
+engine=podman  # or docker
+arch=amd64     # or arm64
+file="asterix-relay-linux-$arch.tar.gz"
+url=https://github.com/derlocke-ng/asterix-remastered/releases/latest/download
+curl -fL "$url/$file" -o "$file"
+curl -fL "$url/SHA256SUMS.txt" | grep -F "  $file" | sha256sum -c - &&
+  "$engine" load -i "$file" &&
+  "$engine" run -d --name asterix-relay --restart unless-stopped \
+    --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+    --pids-limit=32 --memory=64m -p 29297:29297/udp localhost/asterix-relay:latest
+```
+
+Check startup with `"$engine" logs asterix-relay`. Look for
+`Co-op relay listening on 0.0.0.0 UDP 29297`. The archive contains both
+`latest` and a version tag. To upgrade, wait until nobody is playing,
+stop and remove the old container, then repeat the steps above. Restarting
+clears all active rooms.
+
+### Build from source
+
+From the repository root, Docker Compose can build and start the
+[relay service](../relay/compose.yaml) in one command.
+
+```sh
+docker compose -f relay/compose.yaml up -d --build
+```
+
+For a manual build use `podman build -f relay/Dockerfile -t localhost/asterix-relay:latest tools`
+or the same command with `docker`. Start it with the run command above.
+
+### Python without a container
+
+Run [tools/relay.py](../tools/relay.py) with Python 3 as an unprivileged user.
+For local testing, omit the arguments and enter `127.0.0.1` in the launcher.
+To accept remote players, specify the server interface or bind all IPv4 interfaces.
 
 ```sh
 python3 tools/relay.py --bind 0.0.0.0
 ```
 
-Only the relay needs to be reachable. Both players make outbound UDP connections.
-If the relay itself is behind a router, forward UDP 29297 to it. Keep the LAN
-mode on UDP 29296 private. Stop the relay with Ctrl+C.
+### Make it reachable
+
+1. Allow inbound **UDP 29297** in the server and provider firewalls. If the
+   server is behind a router, forward UDP 29297 to it. Keep LAN port 29296 private.
+2. Point a DNS-only **A record** for the relay hostname at the server's public
+   IPv4 address. For the built-in default, the record is `asterix` in the
+   `kiwi-network.eu` zone. Both players must reach the same server because
+   rooms live in memory. An HTTP reverse proxy cannot forward this traffic.
+3. Check the hostname resolves to the intended IPv4 address. Start a game
+   with a friend on another network. Clients look up the hostname each time
+   they connect. Changing the server IP requires only a DNS update.
 
 The relay handles up to 256 rooms in memory. It pairs two source addresses
 per room, limits traffic to 240 packets per second per seat and forgets idle
@@ -66,6 +115,6 @@ inbound traffic to your group when running a private server.
   to authenticate and encrypt game packets. The relay sees the room identifier,
   player roles, timing and network addresses. It never needs the invite secret.
 
-Testing so far used independent clients on one machine, including a simulated
+Local tests cover the container, two independent clients and a simulated
 48 ms round trip, dropped packets, altered packets and duplicates. A full
 campaign across separate internet connections still needs testing.

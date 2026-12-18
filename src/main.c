@@ -646,12 +646,15 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
         level_tick(lv, tick++);
 
     Peer *link = NULL;
+    char connectionError[128] = {0};
     int result = 0;
     if (opt.address) {
         world_join(&g_w);
         link = peer_open(opt.address, opt.host, &g_w);
         if (!link) {
-            logw("Unable to open co-op connection");
+            const char *why = SDL_GetError();
+            SDL_strlcpy(connectionError, *why ? why : "Check the invitation or LAN address.", sizeof connectionError);
+            logw("%s", connectionError);
             running = false;
             result = 1;
         } else
@@ -925,7 +928,7 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
     if (result && opt.address && !opt.frames)
         SDL_ShowSimpleMessageBox(
             SDL_MESSAGEBOX_WARNING, AO_TITLE,
-            link ? peer_status(link) : "Check the invitation or LAN address.", video.win);
+            link ? peer_status(link) : connectionError, video.win);
     if (link) {
         printf("Co-op: frame %u state %08x\n", g_w.frame, peer_digest(&g_w));
         peer_close(link);

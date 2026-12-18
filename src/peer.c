@@ -1,3 +1,6 @@
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200112L
+#endif
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -8,6 +11,7 @@ typedef int AddressLen;
 #else
 #include <arpa/inet.h>
 #include <fcntl.h>
+#include <netdb.h>
 #include <sys/socket.h>
 #include <unistd.h>
 typedef int Handle;
@@ -61,26 +65,78 @@ static bool random_bytes(u8 *out, size_t n) {
 
 static const char hex[] = "0123456789abcdef";
 
-static bool parse_address(const char *text, bool relay, struct in_addr *ip) {
-    char address[16];
-    size_t n = strcspn(text, "#");
-    if (!n || n >= sizeof address || (text[n] == '#') != relay) return false;
-    if (relay && (strlen(text + n + 1) != 32 || strspn(text + n + 1, hex) != 32)) return false;
-    memcpy(address, text, n);
-    address[n] = 0;
-    if (inet_pton(AF_INET, address, ip) != 1) return false;
-    u32 a = ntohl(ip->s_addr);
+static bool usable_ip(struct in_addr ip) {
+    u32 a = ntohl(ip.s_addr);
     return (a >> 24) && (a >> 24) < 224 && (a & 255) != 255;
 }
 
-bool peer_valid_address(const char *text, bool relay) {
+static bool ipv4(const char *text) {
     struct in_addr ip;
-    return parse_address(text, relay, &ip);
+    return inet_pton(AF_INET, text, &ip) == 1 && usable_ip(ip);
+}
+
+/* No DNS while typing, saving preferences or pasting an invite. Accept
+ * ASCII host labels (including punycode) and dotted IPv4 addresses. */
+bool peer_valid_server(const char *server) {
+    if (ipv4(server)) return true;
+    size_t n = strlen(server);
+    if (n && server[n - 1] == '.') n--;
+    if (!n || n > 253) return false;
+    int label = 0;
+    bool letter = false;
+    for (size_t i = 0; i < n; i++) {
+        char c = server[i];
+        if (c == '.') {
+            if (!label || server[i - 1] == '-') return false;
+            label = 0;
+            letter = false;
+            continue;
+        }
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) letter = true;
+        else if (!(c >= '0' && c <= '9') && !(label && c == '-')) return false;
+        if (++label > 63) return false;
+    }
+    return letter && server[n - 1] != '-';
+}
+
+static bool parse_invite(const char *text, char server[RELAY_HOST_CAP]) {
+    const char *sep = strchr(text, '#');
+    if (!sep || sep - text >= RELAY_HOST_CAP || strlen(sep + 1) != 32 || strspn(sep + 1, hex) != 32)
+        return false;
+    memcpy(server, text, sep - text);
+    server[sep - text] = 0;
+    return peer_valid_server(server);
+}
+
+bool peer_valid_address(const char *text, bool relay) {
+    char server[RELAY_HOST_CAP];
+    return relay ? parse_invite(text, server) : ipv4(text);
+}
+
+/* The relay listens on IPv4. Resolve only the server portion and only
+ * once per connection, so a DNS change takes effect on the next game. */
+static bool resolve_server(const char *server, struct in_addr *ip) {
+    if (inet_pton(AF_INET, server, ip) == 1) return usable_ip(*ip);
+    struct addrinfo hints = {0}, *result = NULL;
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_DGRAM;
+    if (getaddrinfo(server, NULL, &hints, &result)) return false;
+    bool found = false;
+    for (struct addrinfo *a = result; a; a = a->ai_next) {
+        struct in_addr target = ((struct sockaddr_in *)a->ai_addr)->sin_addr;
+        if (usable_ip(target)) {
+            *ip = target;
+            found = true;
+            break;
+        }
+    }
+    freeaddrinfo(result);
+    return found;
 }
 
 bool peer_invite(char out[INVITE_CAP], const char *address) {
     u8 secret[16];
-    if (!peer_valid_address(address, false) || !random_bytes(secret, sizeof secret)) return false;
+    if (!peer_valid_server(address) || !random_bytes(secret, sizeof secret)) return false;
     SDL_strlcpy(out, address, INVITE_CAP);
     char *p = out + strlen(out);
     *p++ = '#';
@@ -172,6 +228,7 @@ void peer_close(Peer *p) {
     free(p);
 }
 Peer *peer_open(const char *addr, bool host, const World *w) {
+    SDL_ClearError();
 #ifdef _WIN32
     WSADATA data;
     if (WSAStartup(MAKEWORD(2, 2), &data)) return NULL;
@@ -184,8 +241,15 @@ Peer *peer_open(const char *addr, bool host, const World *w) {
     const char *secret = strchr(addr, '#');
     p->relay = secret != NULL;
     target.sin_port = htons(p->relay ? RELAY_PORT : PORT);
-    if (!parse_address(addr, p->relay, &target.sin_addr)) goto fail;
-    if (p->relay && !relay_init(p, secret + 1)) goto fail;
+    if (p->relay) {
+        char server[RELAY_HOST_CAP];
+        if (!parse_invite(addr, server)) goto fail;
+        if (!resolve_server(server, &target.sin_addr)) {
+            SDL_SetError("Cannot resolve the relay. Check its hostname and IPv4 DNS record.");
+            goto fail;
+        }
+        if (!relay_init(p, secret + 1)) goto fail;
+    } else if (inet_pton(AF_INET, addr, &target.sin_addr) != 1 || !usable_ip(target.sin_addr)) goto fail;
 #ifdef _WIN32
     u_long flag = 1;
     if (ioctlsocket(p->fd, FIONBIO, &flag) != 0) goto fail;

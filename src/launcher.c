@@ -98,6 +98,7 @@ void prefs_load(Preferences *p, bool defaults) {
     for (int i = 0; i < N_SETTINGS; i++)
         p->value[i] = options[i].initial;
     bindings_default(p);
+    SDL_strlcpy(p->relay, AO_DEFAULT_RELAY, sizeof p->relay);
     p->practice.jump = -1;
     p->practice.enabled[NO_DAMAGE] = getenv("AO_IMMORTAL") && atoi(getenv("AO_IMMORTAL"));
     if (defaults) return;
@@ -132,6 +133,12 @@ void prefs_load(Preferences *p, bool defaults) {
         char *pc = strchr(line, '\n');
         if (pc) {
             *pc++ = 0;
+            char *server = strchr(pc, '\n');
+            if (server) {
+                server++;
+                server[strcspn(server, "\r\n")] = 0;
+                if (peer_valid_server(server)) SDL_strlcpy(p->relay, server, sizeof p->relay);
+            }
             pc[strcspn(pc, "\r\n")] = 0;
             SDL_strlcpy(p->pc, pc, sizeof p->pc);
         }
@@ -144,13 +151,14 @@ void prefs_load(Preferences *p, bool defaults) {
 bool prefs_save(const Preferences *p) {
     char *path = config_path();
     if (!path) return false;
-    char data[sizeof p->path + sizeof p->pc + 512] = "v3";
+    char data[sizeof p->path + sizeof p->pc + sizeof p->relay + 512] = "v3";
     size_t n = 2;
     for (int i = 0; i < N_SETTINGS; i++)
         n += snprintf(data + n, sizeof data - n, " %d", p->value[i]);
     for (int i = 0; i < 2 * ACTIONS; i++)
         n += snprintf(data + n, sizeof data - n, " %d", i < ACTIONS ? p->keys[i] : p->buttons[i - ACTIONS]);
-    n += snprintf(data + n, sizeof data - n, "\n%s\n%s\n", p->path, p->pc);
+    const char *server = peer_valid_server(p->relay) && strcmp(p->relay, AO_DEFAULT_RELAY) ? p->relay : "";
+    n += snprintf(data + n, sizeof data - n, "\n%s\n%s\n%s\n", p->path, p->pc, server);
     bool ok = n < sizeof data && SDL_SaveFile(path, data, n);
     if (!ok) logw("Unable to save %s: %s", path, SDL_GetError());
     SDL_free(path);
@@ -309,7 +317,8 @@ static bool net_field(const Launcher *l) {
     return l->prefs->network && ready(l) && !l->paused;
 }
 static char *field(Launcher *l) {
-    return net_field(l) ? l->prefs->address : l->path;
+    if (!net_field(l)) return l->path;
+    return l->prefs->network == ONLINE_HOST ? l->prefs->relay : l->prefs->address;
 }
 static bool online(const Launcher *l) {
     return net_field(l) && l->prefs->network >= ONLINE_HOST;
@@ -323,12 +332,16 @@ static void paste(Launcher *l) {
         text[strcspn(text, "\r\n")] = 0;
         size_t n = strlen(text);
         if (net_field(l)) {
-            if (peer_valid_address(text, l->prefs->network == ONLINE_JOIN)) {
-                SDL_strlcpy(l->prefs->address, text, sizeof l->prefs->address);
+            if (make_room(l) ? peer_valid_server(text) : peer_valid_address(text, l->prefs->network == ONLINE_JOIN)) {
+                if (make_room(l)) {
+                    SDL_strlcpy(l->prefs->relay, text, sizeof l->prefs->relay);
+                    SDL_memset(l->prefs->address, 0, sizeof l->prefs->address);
+                } else SDL_strlcpy(l->prefs->address, text, sizeof l->prefs->address);
                 l->cursor = (int)strlen(text);
                 l->selectAll = false;
                 l->notice = NULL;
-            } else l->notice = online(l) && !make_room(l) ? "Paste the complete invite." : "Use an IPv4 address.";
+            } else l->notice = make_room(l) ? "Use a hostname or IPv4 address."
+                               : online(l) ? "Paste the complete invite." : "Use an IPv4 address.";
         } else if (n >= 2 && (*text == '"' || *text == '\'') && *text == text[n - 1]) {
             text[n - 1] = 0;
             choose(l, text + 1);
@@ -341,18 +354,23 @@ static void paste(Launcher *l) {
 static void edit(Launcher *l, SDL_Keycode key, const char *text) {
     char *s = field(l);
     int n = (int)strlen(s);
-    if (l->selectAll && (text || key == SDLK_BACKSPACE || key == SDLK_DELETE)) l->cursor = n = *s = 0;
+    if (text || key == SDLK_BACKSPACE || key == SDLK_DELETE) {
+        if (l->selectAll) l->cursor = n = *s = 0;
+        if (make_room(l)) SDL_memset(l->prefs->address, 0, sizeof l->prefs->address);
+        l->notice = NULL;
+    }
     l->selectAll = false;
     const char *left = s + l->cursor, *right = left;
     if (l->cursor) SDL_StepBackUTF8(s, &left);
     if (*right) SDL_StepUTF8(&right, NULL);
     if (text) {
         int added = (int)strlen(text);
-        if (added + n >= (int)(net_field(l) ? sizeof l->prefs->address : sizeof l->path)) return;
+        size_t cap = make_room(l) ? sizeof l->prefs->relay : net_field(l) ? sizeof l->prefs->address : sizeof l->path;
+        if (added + n >= (int)cap) return;
         if (net_field(l)) {
-            const char *allowed = l->prefs->network == ONLINE_JOIN ? ".0123456789abcdef#" : ".0123456789";
-            if (strspn(text, allowed) != (size_t)added) return;
-            l->notice = NULL;
+            const char *allowed = online(l) ? ".-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ#"
+                                            : ".0123456789";
+            if (strspn(text, allowed) != (size_t)added || (make_room(l) && strchr(text, '#'))) return;
         }
         memmove(s + l->cursor + added, s + l->cursor, n - l->cursor + 1);
         memcpy(s + l->cursor, text, added);
@@ -391,7 +409,7 @@ static bool highlight(const Launcher *l, int id) {
 
 static void path_field(Launcher *l) {
     label(SMALL, 48, 461, MUTED,
-          make_room(l) ? "RELAY IPV4   /   COPY A PRIVATE INVITE, THEN LAUNCH"
+          make_room(l) ? "RELAY SERVER   /   COPY A PRIVATE INVITE, THEN LAUNCH"
           : online(l) ? "PRIVATE INVITE   /   PASTE FROM YOUR HOST"
           : net_field(l) ? (l->prefs->network == LAN_HOST ? "YOUR LOCAL IPV4 ADDRESS   /   TRUSTED NETWORK ONLY"
                                                  : "HOST IPV4 ADDRESS   /   TRUSTED NETWORK ONLY")
@@ -414,7 +432,7 @@ static void path_field(Launcher *l) {
     if (l->selectAll) rect(start, 490, width, 28, OUTLINE);
     if (!*s && !l->editing)
         label(BODY, 65, 504, 0x8293af,
-              make_room(l) ? "Enter your relay server address"
+              make_room(l) ? "Relay hostname or IPv4 address"
               : online(l) ? "Paste the invite here"
               : net_field(l) ? "Enter address, e.g. 192.168.1.15" : "Type or paste a file or folder path");
     else
@@ -848,11 +866,13 @@ static int activate(Launcher *l, int id, int x) {
     }
     if (id == EXIT_BUTTON) return l->paused ? PLAY_GAME : CLOSE;
     if (id == LAUNCH && net_field(l) && !peer_valid_address(l->prefs->address, online(l))) {
-        if (make_room(l) && peer_valid_address(l->prefs->address, false)) {
+        if (make_room(l) && peer_valid_server(l->prefs->relay)) {
             l->notice = "Press Invite to copy a private code before launching.";
             l->focus = PASTE;
             return STAY;
         }
+        l->notice = make_room(l) ? "Use a hostname or IPv4 address."
+                    : online(l) ? "Paste the complete invite." : "Use an IPv4 address.";
         switch_tab(l, GAME);
         return activate(l, PATH_FIELD, -1);
     }
@@ -878,15 +898,13 @@ static int activate(Launcher *l, int id, int x) {
     if (id == PASTE && make_room(l) && *field(l)) {
         char *addr = l->prefs->address;
         if (!peer_valid_address(addr, true)) {
-            char invite[INVITE_CAP];
-            if (!peer_invite(invite, addr)) {
-                l->notice = "Cannot create invite. Check the relay IPv4 address.";
+            if (!peer_invite(addr, l->prefs->relay)) {
+                l->notice = "Check the relay hostname or IPv4 address.";
                 return STAY;
             }
-            SDL_strlcpy(addr, invite, sizeof l->prefs->address);
         }
         l->notice = SDL_SetClipboardText(addr) ? "Invite copied. Share privately, then launch."
-                                              : "Clipboard unavailable. Select the field to see the invite.";
+                                              : "Clipboard unavailable. Allow clipboard access and retry.";
     } else if (id == PASTE) paste(l);
     if (id == RESET_KEYS) bindings_default(l->prefs);
     if (id >= BIND && id < GROUP) l->capture = l->focus = id;

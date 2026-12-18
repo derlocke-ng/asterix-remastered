@@ -79,10 +79,11 @@ After selecting a game, cycle **1P / Solo** to choose a mode.
 - **Local co-op** — Use two gamepads or combine touch or keyboard with one gamepad.
   With one pad, it controls player two. For a shared keyboard, player two moves
   with I J K L, runs with U, jumps with O and punches with P.
-- **Online host and Online join** — Use a [self-hosted relay](docs/online.md)
-  on UDP 29297. Enter the relay IPv4 address, click **Invite** and share the
-  copied code privately. Your friend selects **Online join** and pastes it.
-  Both players launch with the same build and game files. No public server is included.
+- **Online host and Online join** — Click **Invite** and share the copied code
+  privately. Your friend selects **Online join** and pastes it. Both players
+  launch with the same build and game files. The default relay is
+  `asterix.kiwi-network.eu`. To [host your own with Docker or Podman](docs/online.md#run-a-relay),
+  enter its hostname or IPv4 address before creating the invite.
 - **LAN host and LAN join** — On a trusted private network, enter the host's
   local IPv4 address on both devices. Direct UDP 29296 has no authentication
   or encryption. Keep that port private.

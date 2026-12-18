@@ -1,0 +1,16 @@
+services:
+  relay:
+    image: localhost/asterix-relay:latest
+    pull_policy: never
+    build:
+      context: ../tools
+      dockerfile: ../relay/Dockerfile
+    ports:
+      - "29297:29297/udp"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 32
+    mem_limit: 64m

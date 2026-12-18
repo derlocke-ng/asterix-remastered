@@ -46,6 +46,42 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  relay:
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Build, test and export the relay
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          image=localhost/asterix-relay
+          version=$(<VERSION)
+          docker build -f relay/Dockerfile -t "$image:latest" -t "$image:$version" tools
+          test "$(docker image inspect --format '{{.Architecture}}' "$image")" = "$ARCH"
+          docker run -d --name test-relay --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+            --pids-limit=32 --memory=64m -p 127.0.0.1:29297:29297/udp "$image"
+          python3 tests/relay_container.py
+          docker stop -t 5 test-relay
+          test "$(docker inspect --format '{{.State.ExitCode}}' test-relay)" = 0
+          docker save "$image:$version" "$image:latest" | gzip -n > "asterix-relay-linux-$ARCH.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: relay-${{ matrix.arch }}
+          path: asterix-relay-linux-*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -109,7 +145,7 @@ jobs:
           if ((Get-Item smoke.bmp -ErrorAction Stop).Length -lt 10000) { throw "Launcher did not render" }
 
   publish:
-    needs: [build, windows, android]
+    needs: [build, windows, android, relay]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     environment: android-release
     runs-on: ubuntu-24.04
@@ -145,6 +181,12 @@ jobs:
         with:
           name: android
           path: unsigned
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.version.outputs.new != ''
+        with:
+          pattern: relay-*
+          path: dist
+          merge-multiple: true
       - name: Verify the Android artifact and prepare signing tools
         if: steps.version.outputs.new != ''
         run: |
@@ -168,8 +210,9 @@ jobs:
             cd dist
             cp Asterix-Obelix-Android.apk "Asterix-Obelix-$VERSION-Android.apk"
             sha256sum Asterix-Obelix-Android.apk "Asterix-Obelix-$VERSION-Android.apk" >> SHA256SUMS.txt
+            sha256sum asterix-relay-linux-{amd64,arm64}.tar.gz >> SHA256SUMS.txt
             sha256sum --check SHA256SUMS.txt
           )
           gh release create "v$VERSION" --target "$GITHUB_SHA" --latest \
             --title "Asterix & Obelix Remastered v$VERSION" --notes-file docs/release-notes.md \
-            dist/*.apk dist/*.zip dist/*.AppImage dist/*.AppImage.zsync dist/SHA256SUMS.txt
+            dist/*.apk dist/*.zip dist/*.AppImage dist/*.AppImage.zsync dist/*.tar.gz dist/SHA256SUMS.txt
