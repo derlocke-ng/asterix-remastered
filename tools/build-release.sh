@@ -28,7 +28,7 @@ fetch runtime-x86_64 617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed
 fetch SDL3-mingw.tar.gz 049b9dd711e3fb3f8d84feb998dfec54a75e17cf539c4a80ff4d058d839771cf \
     https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-devel-3.4.18-mingw.tar.gz
 fetch zlib.tar.gz 9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23 \
-    https://zlib.net/fossils/zlib-1.3.1.tar.gz
+    https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz
 tar -xzf "$deps/SDL3-mingw.tar.gz" -C "$deps"
 tar -xzf "$deps/zlib.tar.gz" -C "$deps"
 sdl="$deps/SDL3-3.4.18"
