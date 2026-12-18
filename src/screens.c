@@ -1,6 +1,7 @@
 #include "screens.h"
 #include "romui.h"
 #include "romintro.h"
+#include "pcintro.h"
 #include "practice.h"
 
 /* Fixed menu sprite slots loaded by FUN_00417047. */
@@ -15,8 +16,8 @@ void screens_init(Screens *s, const World *w) {
     s->difficulty = w->difficulty;
     s->character = w->game.character;
     fb_init(&s->page, 320, 200);
+    s->language = w->game.language;
     if (rom_only(w->assets)) {
-        s->language = w->game.language;
         rom_menu_init(s);
         return;
     }
@@ -32,6 +33,7 @@ void screens_init(Screens *s, const World *w) {
 void screens_free(Screens *s) {
     for (int n = LOGO; n <= STAND_ASTERIX; n++) spr_free(&s->banks[n]);
     rom_intro_free(s);
+    pc_chase_free(s);
     lbm_free(&s->bg);
     fb_free(&s->page);
 }
@@ -39,12 +41,16 @@ void screens_free(Screens *s) {
 static u32 ptr(const Screens *s, u32 va) { return (u32)exe_i32(s->tables, va); }
 static u8 byte_at(const Screens *s, u32 va) { return exe_u8(s->tables, va); }
 
-/* FUN_00415e04 / FUN_00420e51. An English four-face password is indexed
+static u32 localized(const Screens *s, u32 table) {
+    return ptr(s, table + 4u * (u32)s->language);
+}
+
+/* FUN_00415e04 / FUN_00420e51. A four-face password is indexed
  * by the act just finished. It starts the following act. */
 static u32 password(const Screens *s, int level) {
     if (rom_only(s->assets)) return 0;
     if (level < 1 || level > 20) return 0;
-    return ptr(s, ptr(s, 0x4437dc) + 4u * (u32)level);
+    return ptr(s, localized(s, 0x4437d8) + 4u * (u32)level);
 }
 
 static void show(Screens *s, Screen screen) {
@@ -53,9 +59,15 @@ static void show(Screens *s, Screen screen) {
     s->pageNo = 0;
     if (rom_only(s->assets)) return;
     lbm_free(&s->bg);
+    pc_chase_free(s);
     const char *file = NULL;
     char name[32];
     switch (screen) {
+    case PC_LEGAL: file = "COPYRITE.LBM"; break;
+    case PC_PUBLISHER: file = "TATOU.LBM"; break;
+    case PC_LANGUAGE: file = "FLAGS.LBM"; break;
+    case PC_STORY: file = "INTRO1.LBM"; break;
+    case PC_CHASE: pc_chase_init(s); file = "INTRO2.LBM"; break;
     case TITLE: case CHARACTER: file = "INTRO2.LBM"; break;
     case PASSWORD_ENTRY: case PASSWORD_CARD: file = "PASSWORD.LBM"; break;
     case INTRO: file = "WINTRO.LBM"; break;
@@ -73,10 +85,11 @@ static void show(Screens *s, Screen screen) {
         if (!data || !lbm_parse(data, size, &s->bg)) logw("cannot load %s", file);
         free(data);
     }
+    bool still = screen == PC_LEGAL || screen == PC_PUBLISHER;
     for (int i = 0; i < 768; i++) {
         int idx = i / 3;
-        u8 v = (s->bg.pixels && !(idx >= 10 && idx < 16) && !(idx >= 144 && idx < 246))
-                   ? s->bg.cmap[i] >> 2 : s->base->pal6[i];
+        bool sprite = (idx >= 10 && idx < 16) || (idx >= 144 && idx < 246);
+        u8 v = s->bg.pixels && (still || !sprite) ? s->bg.cmap[i] >> 2 : s->base->pal6[i];
         s->palette[i] = (u8)((v << 2) | (v >> 4));
     }
     memset(s->palette, 0, 3);
@@ -87,7 +100,10 @@ void screens_startup(Screens *s) {
         s->language = 0;
         s->selection = s->startLevel = 0;
         show(s, ROM_LEGAL);
-    } else screens_title(s);
+    } else {
+        s->selection = s->startLevel = 0;
+        show(s, PC_LEGAL);
+    }
 }
 
 void screens_play(Screens *s) { show(s, PLAY); }
@@ -129,6 +145,11 @@ bool screens_after_level(Screens *s, const World *w, int time) {
 
 static UiResult advance(Screens *s) {
     switch (s->screen) {
+    case PC_LEGAL: show(s, PC_PUBLISHER); break;
+    case PC_PUBLISHER: show(s, PC_LANGUAGE); break;
+    case PC_LANGUAGE: show(s, PC_STORY); break;
+    case PC_STORY: show(s, PC_CHASE); break;
+    case PC_CHASE: screens_title(s); break;
     case ROM_LEGAL: show(s, ROM_PUBLISHER); break;
     case ROM_PUBLISHER: show(s, ROM_LANGUAGE); break;
     case ROM_LANGUAGE: show(s, ROM_STORY); break;
@@ -158,7 +179,15 @@ static UiResult advance(Screens *s) {
 }
 
 UiResult screens_key(Screens *s, UiKey key) {
-    if (s->screen == ROM_LANGUAGE) {
+    if (s->screen == PC_LANGUAGE) {
+        int column = s->language / 3, row = s->language % 3;
+        if (key == UI_UP) row = (row + 2) % 3;
+        if (key == UI_DOWN) row = (row + 1) % 3;
+        if (key == UI_LEFT || key == UI_RIGHT) column = key == UI_RIGHT;
+        s->language = column * 3 + row;
+        if (key == UI_OK) return advance(s);
+        if (key == UI_BACK) screens_title(s);
+    } else if (s->screen == ROM_LANGUAGE) {
         if (key == UI_UP || key == UI_LEFT) s->language = (s->language + 3) % 4;
         if (key == UI_DOWN || key == UI_RIGHT) s->language = (s->language + 1) % 4;
         if (key == UI_OK) return advance(s);
@@ -228,10 +257,17 @@ UiResult screens_key(Screens *s, UiKey key) {
     return UI_STAY;
 }
 
+/* The scroll includes its own leading and trailing blank lines. One pixel
+ * takes seven logic ticks. Bound the text walk even on a damaged disc. */
+static int opening_scroll(Screens *s, bool draw);
+
 UiResult screens_tick(Screens *s) {
     s->age++;
     int timeout = 0;
     switch (s->screen) {
+    case PC_LEGAL: case PC_PUBLISHER: timeout = 267; break;
+    case PC_STORY: timeout = opening_scroll(s, false); break;
+    case PC_CHASE: timeout = PC_CHASE_TICKS; break;
     case ROM_LEGAL: timeout = 600; break;
     case ROM_PUBLISHER: timeout = 240; break;
     case ROM_STORY: timeout = rom_story_ticks(s); break;
@@ -276,6 +312,24 @@ static void text(Screens *s, int slot, int x, int y, const char *str) {
     }
 }
 
+static int opening_scroll(Screens *s, bool draw) {
+    u32 start = localized(s, 0x4343c3);
+    int x = 70, line = 0, scroll = (int)s->age * 3 / 14;
+    for (int i = 0; i < 1024; i++) {
+        u8 c = byte_at(s, start + i);
+        if (c == 0xff) break;
+        if (!c) {
+            line++;
+            x = 70;
+        } else if (draw) {
+            int y = line * 10 - 10 - scroll;
+            if (y > -12 && y < 200) stamp(s, GOLD, c - 32, x, y);
+            x += advance_x(s, GOLD, c);
+        }
+    }
+    return line > 21 ? ((line - 21) * 140 + 2) / 3 : 1;
+}
+
 static void digits(Screens *s, int x, int y, int value, int n) {
     char buf[7] = {0};
     for (; n > 0; value /= 10) buf[--n] = (char)('0' + value % 10);
@@ -283,11 +337,20 @@ static void digits(Screens *s, int x, int y, int value, int n) {
 }
 
 static void title(Screens *s) {
+    static const char *const labels[6][6] = {
+        {"CHOISIS TON JOUEUR", "DIFFICULTE", "FACILE", "MOYEN", "DIFFICILE", "QUITTER"},
+        {"CHOOSE YOUR PLAYER", "DIFFICULTY", "EASY", "MEDIUM", "HARD", "EXIT"},
+        {"SPIELER WAHLEN", "SCHWIERIGKEIT", "LEICHT", "MITTEL", "SCHWER", "ENDE"},
+        {"ELIGE TU JUGADOR", "DIFICULTAD", "FACIL", "MEDIA", "DIFICIL", "SALIR"},
+        {"ESCOLHA SEU JOGADOR", "DIFICULDADE", "FACIL", "MEDIA", "DIFICIL", "SAIR"},
+        {"SCEGLI IL GIOCATORE", "DIFFICOLTA", "FACILE", "MEDIA", "DIFFICILE", "ESCI"}
+    };
+    const char *const *words = labels[s->language];
     stamp(s, LOGO, 6, 117, 5);
     stamp(s, LOGO, 7, 155, 31);
     for (int i = 0; i < 6; i++) stamp(s, LOGO, i, 60 + i * 27, 44);
     if (s->screen == CHARACTER) {
-        text(s, GOLD, -1, 84, "CHOOSE YOUR PLAYER");
+        text(s, GOLD, -1, 84, words[0]);
         for (int i = 0; i < 2; i++) {
             int x = 96 + 128 * i;
             spr_draw(&s->page, &s->banks[STAND_OBELIX + i], 0, x, 161, i == 1, false);
@@ -296,24 +359,34 @@ static void title(Screens *s) {
         stamp(s, LOGO, 11 + (int)(s->age / 9 % 3), 42 + s->character * 128, 132);
         return;
     }
-    stamp(s, PLAYERS, 1, 96, 95);
-    stamp(s, PLAYERS, 13, 91, 115);
-    static const char *const options[] = {"EASY", "MEDIUM", "HARD"};
+    for (int i = 0; i < 2; i++) {
+        int frame = i * 12 + s->language;
+        const SprBank *b = &s->banks[PLAYERS];
+        if (frame < b->numFrames) stamp(s, PLAYERS, frame, 160 - b->frames[frame].w / 2, 95 + i * 20);
+    }
     char label[32];
-    snprintf(label, sizeof label, "DIFFICULTY  %s", options[s->difficulty]);
+    snprintf(label, sizeof label, "%s  %s", words[1], words[2 + s->difficulty]);
     text(s, GOLD, -1, 139, label);
-    text(s, GOLD, -1, 160, "EXIT");
+    text(s, GOLD, -1, 160, words[5]);
     int y = 97 + s->selection * 21;
     stamp(s, LOGO, 11 + (int)(s->age / 9 % 3), 54, y - 16);
 }
 
 static void password_screen(Screens *s) {
-    stamp(s, TITLES, 1, 60, 45);
+    stamp(s, TITLES, s->language, 60, 45);
     for (int i = 0; i < 4; i++) stamp(s, FACE, s->faces[i], 60 + 50 * i, 110);
     if (s->screen == PASSWORD_ENTRY) {
         stamp(s, FACE, 6, 60 + 50 * s->slot, 110);
-        text(s, GOLD, -1, 78, "ARROWS TO CHOOSE");
-        text(s, GOLD, -1, 166, s->invalid ? "INVALID PASSWORD" : "ENTER TO START");
+        static const char *const prompts[6][3] = {
+            {"FLECHES POUR CHOISIR", "MOT DE PASSE INCORRECT", "ENTREE POUR JOUER"},
+            {"ARROWS TO CHOOSE", "INVALID PASSWORD", "ENTER TO START"},
+            {"MIT PFEILEN WAHLEN", "FALSCHES PASSWORT", "ENTER ZUM START"},
+            {"ELIGE CON LAS FLECHAS", "CLAVE INCORRECTA", "ENTER PARA JUGAR"},
+            {"ESCOLHA COM AS SETAS", "SENHA INCORRETA", "ENTER PARA JOGAR"},
+            {"SCEGLI CON LE FRECCE", "PAROLA ERRATA", "INVIO PER GIOCARE"}
+        };
+        text(s, GOLD, -1, 78, prompts[s->language][0]);
+        text(s, GOLD, -1, 166, prompts[s->language][s->invalid ? 1 : 2]);
     } else {
         u32 label = ptr(s, password(s, s->chapter) + 4);
         char name[16] = {0};
@@ -342,14 +415,14 @@ static void tally(Screens *s) {
  * enclose five rows of 24 glyphs, read from the game's language tables. */
 static void story(Screens *s) {
     u32 chapter = (u32)s->chapter, lines;
-    if (s->screen == SOUVENIR) lines = ptr(s, ptr(s, 0x44411e) + chapter);
-    else if (s->screen == CAESAR) lines = ptr(s, s->pageNo ? 0x443fe6 : 0x443fce);
+    if (s->screen == SOUVENIR) lines = ptr(s, localized(s, 0x44411a) + chapter);
+    else if (s->screen == CAESAR) lines = localized(s, s->pageNo ? 0x443fe2 : 0x443fca);
     else {
         u32 pos = 0x4436c0 + chapter * 4;
         stamp(s, PEOPLE, (int)ptr(s, 0x443714 + chapter), exe_u16(s->tables, 0x44372c + chapter),
               exe_u16(s->tables, 0x44372e + chapter));
         stamp(s, NAMES, (int)ptr(s, pos + 12), (int)ptr(s, pos), (int)ptr(s, pos + 4));
-        lines = ptr(s, ptr(s, s->pageNo ? 0x444016 : 0x443ffe) + chapter);
+        lines = ptr(s, localized(s, s->pageNo ? 0x444012 : 0x443ffa) + chapter);
     }
     int extent = s->pageNo || s->age >= 48 ? 96 : (int)s->age * 2;
     int half = (extent + 7) / 8;
@@ -365,7 +438,7 @@ static void story(Screens *s) {
 
 /* FUN_0041fc0e: staggered bouncing letters from the EXE's tables. */
 static void end_title(Screens *s) {
-    u32 line = ptr(s, s->screen == THE_END ? 0x4442b8 : s->screen == GAME_OVER ? 0x4442d0 : 0x4442e8);
+    u32 line = localized(s, s->screen == THE_END ? 0x4442b4 : s->screen == GAME_OVER ? 0x4442cc : 0x4442e4);
     for (int i = 0; i < 13; i++, line += 12) {
         int frame = (int)ptr(s, line);
         if (frame == -1) break;
@@ -381,7 +454,7 @@ static void end_title(Screens *s) {
 
 static void credits(Screens *s) {
     stamp(s, DOG, byte_at(s, 0x4441f2 + (s->age * 2 / 11) % 29), 118, 138);
-    u32 p = ptr(s, 0x43d784);
+    u32 p = localized(s, 0x43d780);
     int x = 50, y = -10 - (int)s->age / 4, bank = GOLD;
     for (int i = 0; i < 2048 && y < 200; i++) {
         u8 c = byte_at(s, p + i);
@@ -397,6 +470,16 @@ void screens_render(Screens *s, Framebuffer *fb) {
     if (s->bg.pixels) render_indexed_image(&s->page, s->bg.pixels, s->bg.width, s->bg.height);
     if (rom_only(s->assets)) rom_menu_draw(s);
     else switch (s->screen) {
+    case PC_LEGAL: case PC_PUBLISHER: break;
+    case PC_LANGUAGE: {
+        u32 offset = (u32)s->language * 4;
+        spr_draw(&s->page, &s->banks[LOGO], 11 + (int)(s->age / 9 % 3),
+                 exe_i32(s->tables, 0x4342f6 + offset), exe_i32(s->tables, 0x43430e + offset),
+                 exe_i32(s->tables, 0x434326 + offset) != 0, false);
+        break;
+    }
+    case PC_STORY: opening_scroll(s, true); break;
+    case PC_CHASE: pc_chase_draw(s); break;
     case TITLE: case CHARACTER: title(s); break;
     case PASSWORD_ENTRY: case PASSWORD_CARD: password_screen(s); break;
     case TALLY: tally(s); break;

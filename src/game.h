@@ -39,7 +39,7 @@ typedef struct Game {
     Olympics oly;     /* GAMES, the events, BULL */
     Rugby rugby;
     int character;    /* 0x434edf: 0 Obelix, 1 Asterix */
-    int language;     /* 0x434ed3: 0 French, 1 English (what the recordings use), 2 German, 3 Spanish */
+    int language;     /* 0x434ed3: FR, EN, DE, ES, then PT and IT on PC */
     u8 listedFlag[3][32]; /* bit 15 of the entries of the type-197 lists (0x434f14): on screen */
     int bonusLevel[29];
     /* BANK (0x434fa4): fixed positions whose Roman/coin/health was taken */

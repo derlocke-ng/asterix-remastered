@@ -94,6 +94,11 @@ const char *audio_track(Screen screen, int level) {
         "OBELIX18.MID", "OBELIX11.MID", "OBELIX16.MID", "OBELIX3.MID",  "OBELIX4.MID",  "OBELIX6.MID",
         "OBELIX6.MID",  "OBELIX12.MID", "OBELIX12.MID", "OBELIX12.MID", "OBELIX12.MID"};
     switch (screen) {
+    case PC_LEGAL:
+    case PC_PUBLISHER:
+    case PC_LANGUAGE:
+    case PC_STORY: return "INTRO1.MID";
+    case PC_CHASE: return "INTRO2.MID";
     case TITLE:
     case PASSWORD_ENTRY:
     case CHARACTER: return "TITLE.MID";
@@ -148,8 +153,16 @@ void audio_update(Audio *a, const Preferences *prefs, Screen screen, int level) 
     if (name && a->music && (!a->song || strcmp(name, a->song))) {
         a->song = name;
         size_t size = 0;
-        u8 *d = assets_read(a->assets, name, &size);
-        if (!music_load(a->music, d, size)) logw("Cannot play %s", name);
+        /* Prefer the DOS sequence in the EPF. Windows installs may only
+         * have the corresponding Standard MIDI file. */
+        char hmp[24];
+        SDL_snprintf(hmp, sizeof hmp, "%.*s.HMP", (int)strlen(name) - 4, name);
+        u8 *d = assets_read(a->assets, hmp, &size);
+        if (!music_load(a->music, d, size)) {
+            free(d);
+            d = assets_read(a->assets, name, &size);
+            if (!music_load(a->music, d, size)) logw("Cannot play %s", name);
+        }
         free(d);
     }
     /* A short queue keeps sound close to the visible action. The mixer

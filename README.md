@@ -13,7 +13,7 @@ and a resizable window to the reverse-engineered PC game.
 
 ## Android and co-op preview
 
-[Download the Android APK](https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.3/Asterix-Obelix-Android.apk) or [see all preview builds](https://github.com/derlocke-ng/asterix-remastered/releases/tag/v0.2.0-dev.3).
+[Download the Android APK](https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.4/Asterix-Obelix-Android.apk) or [see all preview builds](https://github.com/derlocke-ng/asterix-remastered/releases/tag/v0.2.0-dev.4).
 On Android 8 or newer (ARM64 or x86-64), open **Browse files** and select your game.
 The preview uses a temporary signing key. Switching from an earlier preview requires an uninstall,
 which clears local saves and imported copies. Keep your original game files.
@@ -37,12 +37,18 @@ Captured on PC in v0.1.0 at **2×** with the **Sharp** filter and experimental 1
 
 | Platform | Download | Start |
 | --- | --- | --- |
-| Windows x64 | [Windows ZIP](https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.3/Asterix-Obelix-Windows-x64.zip) | Extract the whole ZIP. Run `asterix.exe` with `SDL3.dll` beside it. |
-| Linux x86-64 | [AppImage](https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.3/Asterix-Obelix-x86_64.AppImage) | Make the file executable in Properties or run `chmod +x Asterix-Obelix-x86_64.AppImage`, then open it. |
+| Windows x64 | [Windows ZIP](https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.4/Asterix-Obelix-Windows-x64.zip) | Extract the whole ZIP. Run `asterix.exe` with `SDL3.dll` beside it. |
+| Linux x86-64 | [AppImage](https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.4/Asterix-Obelix-x86_64.AppImage) | Make the file executable in Properties or run `chmod +x Asterix-Obelix-x86_64.AppImage`, then open it. |
 
 1. Browse for or drop a **PC ISO**, ZIP containing `OBELIX.EPF`, or the installed `OBELIX.EPF` onto the launcher. You can also browse with **Ctrl+O**, pass the path on the command line or drop the file onto the Windows executable.
-2. Select **Launch game**, then **1 Player Start** on PC or **Start Game** on the standalone cartridge. Use Left or Right to pick your hero and Enter or A to confirm.
+2. Select **Launch game**. In solo play, use the arrows or D-pad to choose a flag. Press Enter or A to confirm or skip a scene. Select **1 Player Start** on PC or **Start Game** on the standalone cartridge. Use Left or Right to pick your hero and Enter or A to confirm.
 3. Press **Esc** or **Start** during play to pause. Choose a slot, save, then use **Continue last save** in the launcher to pick up later.
+
+**PC opening and music** — Solo play uses the original logo screens, six language flags,
+scrolling map and forest chase. The PC soundtrack uses the DOS HMI scores and AdLib
+banks with MIDI fallback. Some menu prompts and animation timings are reconstructed.
+The Village is Act 0 and The Crossing is Act 1. Bonus rooms and stadium events
+show the act they belong to. Resuming a save skips the opening.
 
 **European SNES cartridge** — Open a European *Asterix & Obelix* cartridge
 (.sfc, .smc or ZIP) by itself. The separate game called *Asterix* is incompatible.

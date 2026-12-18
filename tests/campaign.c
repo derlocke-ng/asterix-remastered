@@ -3,6 +3,7 @@
 #include "screens.h"
 #include "view.h"
 #include "routes.h"
+#include "practice.h"
 
 #define CHECK(expr)                                                                                          \
     do {                                                                                                     \
@@ -126,6 +127,64 @@ static u16 route_keys(int level, int frame) {
     return route_button(route[frame / 12]);
 }
 
+static void pc_opening(void) {
+    u32 stories[6];
+    for (int lang = 0; lang < 6; lang++) {
+        screens_startup(&ui);
+        for (int i = 0; i < 534; i++) CHECK(screens_tick(&ui) == UI_STAY);
+        CHECK(ui.screen == PC_LANGUAGE);
+        screens_key(&ui, lang < 3 ? UI_LEFT : UI_RIGHT);
+        for (int i = 0; i < 3 && ui.language != lang; i++) screens_key(&ui, UI_DOWN);
+        CHECK(ui.language == lang);
+        next_page();
+        CHECK(ui.screen == PC_STORY);
+        for (int i = 0; i < 700; i++) screens_tick(&ui);
+        screens_render(&ui, &fb);
+        u32 hash = 0;
+        for (int i = 0; i < fb.w * fb.h; i++) hash = hash * 31 + fb.px[i];
+        for (int i = 0; i < lang; i++) CHECK(hash != stories[i]);
+        stories[lang] = hash;
+        for (int i = 0; i < 3000 && ui.screen == PC_STORY; i++) screens_tick(&ui);
+        CHECK(ui.screen == PC_CHASE && ui.chase);
+        for (int i = 0; i < 2700 && ui.screen == PC_CHASE; i++) {
+            if (!(i % 20)) screens_render(&ui, &fb);
+            screens_tick(&ui);
+        }
+        CHECK(ui.screen == TITLE && !ui.chase);
+    }
+    ui.language = 1;
+}
+
+static void pc_cards(void) {
+    for (int i = 0; i < PRACTICE_COUNT; i++) {
+        int level = practice_levels[i];
+        CHECK(practice_start(&w, level, 1, 0));
+        CHECK(!step(0, NULL));
+        if (w.introState && level != 23) {
+            const DrawCmd *left = NULL, *right = NULL;
+            for (int j = 0; j < w.draw.n[0]; j++) {
+                const DrawCmd *cmd = &w.draw.c[0][j];
+                if (cmd->bank != 0x2e || cmd->frame >= 10) continue;
+                if (!left || cmd->x < left->x) {
+                    right = left;
+                    left = cmd;
+                } else right = cmd;
+            }
+            CHECK(left && (right ? 10 * left->frame + right->frame : left->frame) == level);
+        } else {
+            /* Isolate the temporary HUD text from the level and its timer. */
+            fb_clear(&fb, 0);
+            hud_draw(&fb, &view.hud, &w);
+            u8 row[320 * 8];
+            memcpy(row, fb.px + 27 * fb.w, sizeof row);
+            w.levelTick = 121;
+            fb_clear(&fb, 0);
+            hud_draw(&fb, &view.hud, &w);
+            CHECK(memcmp(row, fb.px + 27 * fb.w, sizeof row));
+        }
+    }
+}
+
 static void village(void) {
     screens_startup(&ui);
     if (rom_only(ui.assets)) {
@@ -139,6 +198,17 @@ static void village(void) {
         page(ROM_STORY, "opening", 900);
         next_page();
         page(ROM_CHASE, "chase", 2160);
+        next_page();
+    } else {
+        page(PC_LEGAL, "copyright", 30);
+        next_page();
+        page(PC_PUBLISHER, "publisher", 30);
+        next_page();
+        page(PC_LANGUAGE, "language", 30);
+        next_page();
+        page(PC_STORY, "opening", 690);
+        next_page();
+        page(PC_CHASE, "chase", 1170);
         next_page();
     }
     page(TITLE, "title", 60);
@@ -730,6 +800,10 @@ int main(int argc, char **argv) {
     CHECK(view_load(&view, &a, &tables));
     screens_init(&ui, &w);
     fb_init(&fb, 320, 200);
+    if (!rom_only(&a)) {
+        pc_opening();
+        pc_cards();
+    }
     for (character = 0; character <= 1; character++) {
         playthrough();
         if (!rom_only(&a)) passwords(); /* PC face-code cards */

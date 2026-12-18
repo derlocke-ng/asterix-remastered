@@ -60,7 +60,7 @@ the state after replaying seven frames. These tests cover specific routes and se
 ./build/asterix --list
 ./build/asterix --level GAMES --character asterix "/path/to/PC.iso"
 ./build/asterix --behavior dos --filter sprites "/path/to/PC.iso"
-./build/asterix --menu --frames 1 --shot title.bmp "/path/to/PC.iso"
+./build/asterix --menu --frames 1 --shot opening.bmp "/path/to/PC.iso"
 ```
 
 The PC loader supports flat ISO-9660 data images with 2048-byte sectors, the
@@ -96,6 +96,22 @@ The extra captures show the potion and scoring sequence for visual inspection.
 The 60 Hz native screen clock drives the reconstructed forest chase and score
 counters. `game_level_ended` remains responsible for awarding points and lives.
 The launcher, practice menu, credits and some story layouts remain custom.
+
+## PC opening and music
+
+The opening reads the six story pointers at `0x4343c3` and the flag positions
+from the game tables. The language follows a solo run into level titles, chapter
+messages, passwords and saves. `src/pcintro.c` draws the forest sequence from
+the screen clock. Its cues approximate the original handoffs between actors.
+The extra captions in `src/hud.c` leave the stage clock and input logic untouched.
+
+`src/music.c` reads HMI sequences from the EPF and falls back to Standard MIDI.
+HMI stores deltas in little-endian seven-bit groups and supplies ticks per second.
+MIDI uses a tempo map. Both feed the same 18-voice player, which programs the
+two operators from MELODIC.BNK and DRUM.BNK. The [Opal core](../third_party/opal)
+is included under the [MIT license](../third_party/opal/LICENSE.txt).
+The mapping of velocity, modulation and voice allocation is approximate.
+The audio test checks playback in both formats, truncation and uneven buffer sizes.
 
 ## Cartridge audio
 
@@ -134,7 +150,7 @@ Run the local game tests before pushing to main. The workflow builds on Ubuntu,
 tests the Linux AppImage, and launches the Windows ZIP's executable on Windows.
 Pull requests only build and test. On main, a version without a tag publishes
 `v<VERSION>` at the tested commit. For a prerelease, push a branch named `preview/v<VERSION>` with a suffixed
-version such as `preview/v0.2.0-dev.3`. The workflow requires a matching branch and
+version such as `preview/v0.2.0-dev.4`. The workflow requires a matching branch and
 version. It builds and signs the APK on a separate runner, checks the packages
 and publishes the tested commit as a prerelease. Existing tags
 are skipped. A manual run on main can retry a failed build.

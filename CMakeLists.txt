@@ -65,6 +65,7 @@ add_library(aocore STATIC
   src/romsprites.c
   src/romrules.c
   src/romintro.c
+  src/pcintro.c
   src/romui.c
   src/lbm.c
   src/level.c
@@ -87,7 +88,9 @@ add_library(aocore STATIC
 target_include_directories(aocore PUBLIC src)
 target_link_libraries(aocore PRIVATE ZLIB::ZLIB)
 
-add_library(aofront STATIC src/frontend.c src/peer.c src/touch.c src/save.c src/launcher.c src/art.c src/audio.c src/music.c src/romaudio.c)
+add_library(aofront STATIC src/frontend.c src/peer.c src/touch.c src/save.c src/launcher.c src/art.c src/audio.c src/music.c src/romaudio.c
+  third_party/opal/opal.c)
+target_include_directories(aofront PRIVATE third_party)
 target_link_libraries(aofront PUBLIC aocore asterix_sdl PRIVATE ZLIB::ZLIB)
 if(WIN32)
   target_link_libraries(aofront PRIVATE ws2_32)
@@ -190,3 +193,6 @@ file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/font.inc" CONTENT "@AO_FONT@\
 target_include_directories(aofront PUBLIC "${CMAKE_CURRENT_BINARY_DIR}")
 add_custom_command(TARGET asterix POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
   "${CMAKE_CURRENT_SOURCE_DIR}/ui/OFL.txt" "$<TARGET_FILE_DIR:asterix>/OFL.txt")
+
+add_custom_command(TARGET asterix POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+  "${CMAKE_CURRENT_SOURCE_DIR}/third_party/opal/LICENSE.txt" "$<TARGET_FILE_DIR:asterix>/Opal-LICENSE.txt")

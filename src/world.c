@@ -176,8 +176,7 @@ static void begin(World *w) {
             w->introX = w->camX + (level == 4 ? 0xe6 : 0) + 0x87;
             w->introPuffX = w->introX;
             w->introY = w->camY + 0x64;
-            w->introNameX = 0xa0 - (int)strlen(world_level_title(w, level)) * 4 + (level == 4 ? 0xe6 : 0) +
-                            (level == 0x10 ? 0xb6c : 0);
+            w->introNameX = w->introX + 25; /* centre until the first rendered tick */
             w->introPuff = w->introPuffTimer = 0;
             w->introTimer = 0x78;
             w->introState = 1;
@@ -473,6 +472,9 @@ static void players_update(World *w, u16 input) {
 static void level_card(World *w) {
     if (rom_only(w->assets)) return;
     int lang = w->game.language, level = w->game.level, y = w->introY;
+    /* Practice jumps set the chosen language just after loading the map. */
+    const char *name = world_level_title(w, level);
+    if (w->introState == 1) w->introNameX = w->introX + 25 - (int)strlen(name) * 4;
     int d1 = level / 10, d2 = level % 10;
     if (d1 == 0) {
         d1 = d2;
@@ -499,7 +501,7 @@ static void level_card(World *w) {
         draw_add(&w->draw, 0, x, y, f, 0x2e);
     }
     x = w->introNameX;
-    for (const char *c = world_level_title(w, level); *c; c++, x += 8) {
+    for (const char *c = name; *c; c++, x += 8) {
         int g = (u8)*c - 0x20;
         draw_add(&w->draw, 0, x, y + 0xc + (g == 0x42 ? 4 : 0), g, 0x2d);
     }

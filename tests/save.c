@@ -32,7 +32,7 @@ static void step(int n) {
 }
 static void compare_after_load(int hero, int level) {
     CHECK(practice_start(&w, level, 1, hero));
-    if (rom_only(w.assets)) w.game.language = level % 4;
+    w.game.language = level % (rom_only(w.assets) ? 4 : 6);
     step(3);
     int slot = 1 + level % SAVE_SLOTS;
     int mode = BEHAVIOR_AUTO;

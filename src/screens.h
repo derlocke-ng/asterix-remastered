@@ -8,7 +8,8 @@
  * award points: world_frame_end has already done the accounting. */
 typedef enum {
     PLAY, TITLE, CHARACTER, PASSWORD_ENTRY, TALLY, PASSWORD_CARD, INTRO, SOUVENIR,
-    CAESAR, TIME_UP, GAME_OVER, THE_END, CREDITS, ROM_LEGAL, ROM_PUBLISHER, ROM_LANGUAGE, ROM_STORY, ROM_CHASE
+    CAESAR, TIME_UP, GAME_OVER, THE_END, CREDITS, ROM_LEGAL, ROM_PUBLISHER, ROM_LANGUAGE, ROM_STORY, ROM_CHASE,
+    PC_LEGAL, PC_PUBLISHER, PC_LANGUAGE, PC_STORY, PC_CHASE
 } Screen;
 typedef enum { UI_UP, UI_DOWN, UI_LEFT, UI_RIGHT, UI_OK, UI_BACK } UiKey;
 typedef enum { UI_STAY, UI_START, UI_RESUME, UI_QUIT } UiResult;
@@ -27,6 +28,7 @@ typedef struct {
     u8 faces[4];
     bool invalid;
     struct RomIntro *opening;
+    struct PcChase *chase;
     int language, collected;
     int score, coins, stars, time, percent;
     bool bonus;

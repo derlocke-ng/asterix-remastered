@@ -79,6 +79,7 @@ static bool alternate_tables(PeImage *pe, u8 *exe, size_t size, bool dos) {
         {0x4326f4, 66, 4},  /* Olympic titles, tries and results */
         {0x432f4c, 45, 4},  /* player bank names */
         {0x433340, 106, 4}, /* player animation tables and scripts */
+        {0x4343c3, 6, 4},  /* opening story in each PC language */
         {0x434f14, 3, 4},   /* fires */
         {0x43522c, 93, 8},  /* entity bank names */
         {0x439e28, 232, 4}, /* entity animation scripts */

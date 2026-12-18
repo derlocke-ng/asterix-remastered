@@ -69,7 +69,7 @@ static void usage(void) {
          "  --pc-data PATH   supply PC support files for native SNES levels\n"
          "  --disc PATH      open a file directly, like dropping it on the executable\n"
          "  F1               pause and open settings during play\n"
-         "  --menu           open the title menu (interactive default)\n"
+         "  --menu           play the opening and show the title menu (interactive default)\n"
          "  --character NAME obelix (default) or asterix\n"
          "  --level NAME     start directly in this level\n"
          "  --fb WxH         internal framebuffer size (default 320x200; try 356x200 for 16:9)\n"
@@ -785,7 +785,7 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
             g_difficulty = ui.difficulty;
             if (!practice_start(&g_w, practice->jump, g_difficulty, ui.character))
                 die("Could not load level");
-            if (rom_only(&assets)) g_w.game.language = ui.language;
+            g_w.game.language = ui.language;
             practice->jump = -1;
             prefs->waitRelease = true;
             screens_play(&ui);
@@ -846,7 +846,7 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
                 g_difficulty = ui.difficulty;
                 if (!practice_start(&g_w, ui.startLevel, g_difficulty, ui.character))
                     die("could not start game");
-                if (rom_only(&assets)) g_w.game.language = ui.language;
+                g_w.game.language = ui.language;
                 world_player(&g_w)->immortal = practice->enabled[NO_DAMAGE];
             } else if (!start_level())
                 die("could not load level %d", g_w.game.nextLevel);

@@ -1,4 +1,12 @@
-## From the language flags to the credits
+## PC opening, music and act numbers
+
+Start a **solo PC game** to see the copyright screen, Infogrames logo, six language flags, scrolling map and animated chase. Move with the arrows or D-pad. Press **Enter** or **A** to confirm or skip a scene. A save resumes in the selected language.
+
+- The music player reads DOS HMI scores from the EPF and uses the AdLib instrument banks with an OPL3 synthesizer. It falls back to Windows MIDI scores when needed.
+- All 44 playable PC starts show the act number. The Village is Act 0, The Crossing is Act 1 and bonus rooms show their parent act. Short captions let you move immediately where the original had no card.
+- Both heroes reached the credits on the automated Medium routes with DOS controls. The chase timing and FM instrument response are approximations.
+
+## Cartridge play
 
 Choose a European *Asterix & Obelix* cartridge or single-ROM ZIP and start a solo game. Choose a flag with Up or Down. Confirm with Enter or A to select a language or skip a scene. **Language** at the title lets you revisit the opening.
 
@@ -28,6 +36,6 @@ For Windows, extract the ZIP and open **asterix.exe**. For Linux, make the AppIm
 
 | Asterix on the Nile | Obelix crossing the Channel |
 | :---: | :---: |
-| ![Asterix jumps beside a boat](https://raw.githubusercontent.com/derlocke-ng/asterix-remastered/v0.2.0-dev.3/docs/screenshots/asterix-nile.png) | ![Obelix rides a wave](https://raw.githubusercontent.com/derlocke-ng/asterix-remastered/v0.2.0-dev.3/docs/screenshots/obelix-crossing.png) |
+| ![Asterix jumps beside a boat](https://raw.githubusercontent.com/derlocke-ng/asterix-remastered/v0.2.0-dev.4/docs/screenshots/asterix-nile.png) | ![Obelix rides a wave](https://raw.githubusercontent.com/derlocke-ng/asterix-remastered/v0.2.0-dev.4/docs/screenshots/obelix-crossing.png) |
 
-PC captures from v0.1.0 with Sharp at 2×. [Compare all four filters on the same frame](https://github.com/derlocke-ng/asterix-remastered/tree/v0.2.0-dev.3#graphics-filters).
+PC captures from v0.1.0 with Sharp at 2×. [Compare all four filters on the same frame](https://github.com/derlocke-ng/asterix-remastered/tree/v0.2.0-dev.4#graphics-filters).

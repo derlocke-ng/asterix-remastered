@@ -14,6 +14,7 @@ files = {
     "SDL3.dll": args.sdl / "x86_64-w64-mingw32" / "bin" / "SDL3.dll",
     "SDL-LICENSE.txt": args.sdl / "LICENSE.txt",
     "zlib-LICENSE.txt": args.zlib / "LICENSE",
+    "Opal-LICENSE.txt": Path(__file__).resolve().parents[1] / "third_party" / "opal" / "LICENSE.txt",
     "OFL.txt": Path(__file__).resolve().parents[1] / "ui" / "OFL.txt",
 }
 version = (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()

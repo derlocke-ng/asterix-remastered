@@ -131,7 +131,7 @@ static bool consistent(const World *w, const SaveInfo *s) {
         w->difficulty != s->difficulty || w->fbW != s->width || w->fbH != s->height || w->drawPending ||
         (unsigned)w->game.numMemo > GAME_MEMO_MAX || (unsigned)w->game.oly.stage > 11 ||
         w->sim.numSen != w->lvEnt.numSen ||
-        (rom_only(w->assets) ? (unsigned)w->game.language > 3 : w->game.language != 1))
+        (unsigned)w->game.language > (rom_only(w->assets) ? 3u : 5u))
         return false;
     for (int k = 0; k < DRAW_LISTS; k++)
         if ((unsigned)w->draw.n[k] > DRAW_MAX) return false;

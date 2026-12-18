@@ -36,10 +36,35 @@ int main(int argc, char **argv) {
         memset(pcm, 0, sizeof pcm);
         music_render(m, pcm, 2 * MIX_RATE, 1);
         printf("%s peak %.3f\n", name, peak());
-        CHECK(peak() > .001f);
+        CHECK(peak() > .001f && peak() < 1.f);
+        free(data);
+        strcpy(strrchr(name, '.'), ".HMP");
+        if (!assets_exists(&a, name)) continue;
+        data = assets_read(&a, name, &n);
+        CHECK(data && n > 0x308);
+        CHECK(!music_load(m, data, 0x307));
+        CHECK(!music_load(m, data, rd32le(data + 0x20) - 1));
+        CHECK(music_load(m, data, n));
+        memset(pcm, 0, sizeof pcm);
+        music_render(m, pcm, 2 * MIX_RATE, 1);
+        CHECK(peak() > .001f && peak() < 1.f);
+        printf("%s peak %.3f\n", name, peak());
+        if (!i) {
+            /* Replay in uneven chunks as SDL does after switching songs. */
+            static float ref[SDL_arraysize(pcm)];
+            memcpy(ref, pcm, sizeof pcm);
+            CHECK(music_load(m, data, n));
+            memset(pcm, 0, sizeof pcm);
+            for (int j = 0; j < 2 * MIX_RATE; j += 431)
+                music_render(m, pcm + 2 * j, SDL_min(431, 2 * MIX_RATE - j), 1);
+            CHECK(!memcmp(ref, pcm, sizeof pcm));
+        }
         free(data);
     }
     music_free(m);
+    CHECK(!strcmp(audio_track(PC_LEGAL, 0), "INTRO1.MID"));
+    CHECK(!strcmp(audio_track(PC_STORY, 0), "INTRO1.MID"));
+    CHECK(!strcmp(audio_track(PC_CHASE, 0), "INTRO2.MID"));
     CHECK(!strcmp(audio_track(PLAY, 7), "OBELIX3.MID") && !strcmp(audio_track(PLAY, 46), "BONUS1.MID"));
     CHECK(SDL_Init(SDL_INIT_AUDIO));
     Audio *audio = audio_open(&a);
