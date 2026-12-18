@@ -7,6 +7,8 @@ Play the original single-player adventure as Asterix or Obelix on Linux and Wind
 This unofficial native port brings save slots, rewind, gamepad controls, graphics filters
 and a resizable window to the reverse-engineered PC game.
 
+[Visit the website](https://derlocke-ng.github.io/asterix-remastered/) · [Setup guide](https://derlocke-ng.github.io/asterix-remastered/#play) · [Making of](https://derlocke-ng.github.io/asterix-remastered/#story)
+
 **You need your own game files.** No original game data or emulator is included.
 
 ## Screenshots
@@ -22,7 +24,7 @@ Captured on PC in v0.1.0 at **2×** with the **Sharp** filter and experimental 1
 
 ## Download and play
 
-**Testing on a phone?** See the [Android and co-op preview](https://github.com/derlocke-ng/asterix-remastered/tree/preview/v0.2.0-dev.1#android-and-co-op-preview) for the APK, touch controls and experimental standalone SNES support.
+**Testing on a phone?** See the [Android and co-op preview](https://github.com/derlocke-ng/asterix-remastered/tree/v0.2.0-dev.1#android-and-co-op-preview) for the APK, touch controls and experimental standalone SNES support.
 
 ### Stable v0.1.0
 

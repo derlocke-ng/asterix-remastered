@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Asterix &amp; Obelix Remastered — Native fan port</title>
+  <meta name="description" content="Play Asterix &amp; Obelix with your own 1995 game files. Get the native Windows or Linux port, try the Android preview and see how it was built.">
+  <meta name="theme-color" content="#fff8e7">
+  <meta property="og:title" content="Asterix &amp; Obelix Remastered">
+  <meta property="og:description" content="Two Gauls, a lot of Romans and a native fan port. Bring your own game files.">
+  <meta property="og:image" content="https://derlocke-ng.github.io/asterix-remastered/screenshots/asterix-nile.png">
+  <link rel="icon" href="site/helmet.svg">
+  <link rel="preload" href="site/bangers.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="site/style.css">
+  <script defer src="site/site.js"></script>
+</head>
+<body id="top">
+<svg xmlns="http://www.w3.org/2000/svg" class="defs" aria-hidden="true">
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+  <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+  <symbol id="github" viewBox="0 0 24 24">
+    <path fill="currentColor" stroke="none" d="M12 .7a11.5 11.5 0 0 0-3.63 22.42c.58.1.79-.25.79-.56v-2.2c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.72.08-.7.08-.7 1.16.08 1.77 1.2 1.77 1.2 1.03 1.76 2.7 1.25 3.36.96.1-.74.4-1.25.73-1.54-2.55-.29-5.23-1.27-5.23-5.68 0-1.25.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11.4 11.4 0 0 1 5.76 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.59.23 2.76.11 3.05a4.5 4.5 0 0 1 1.19 3.09c0 4.42-2.7 5.39-5.26 5.67.42.36.78 1.06.78 2.14v3.18c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/>
+  </symbol>
+</svg>
+<a class="skip" href="#content">Skip to content</a>
+<header><div class="wrap bar">
+  <a class="brand" href="#top"><img alt="" src="site/helmet.svg" width="62" height="48">A&amp;O Remastered</a>
+  <nav aria-label="Main"><a href="#features">Features</a><a href="#play">How to play</a><a href="#gallery">Gallery</a><a href="#controls">Controls</a><a href="#story">Making of</a></nav>
+  <a class="git" href="https://github.com/derlocke-ng/asterix-remastered"><svg><use href="#github"/></svg>GitHub<svg><use href="#out"/></svg></a>
+</div></header>
+<main id="content">
+  <section class="sky" aria-labelledby="name">
+    <div class="wrap hero">
+      <div class="intro">
+        <h1 id="name"><span>Asterix <i>&amp;</i> Obelix</span> <b>Remastered</b></h1>
+        <p>Two Gauls. One tiny village. A whole lot of Romans. Play the 1995 adventure again with this unofficial native port for Windows, Linux and Android.</p>
+        <div class="actions">
+          <a class="button" href="#play"><svg><use href="#down"/></svg>Download</a>
+          <a class="link" href="#story">Making of <svg><use href="#arrow"/></svg></a>
+        </div>
+        <small>Requires your own game files. Android is in preview.</small>
+      </div>
+      <figure class="frame" aria-label="Gameplay screenshots" aria-roledescription="carousel">
+        <a class="shot" href="screenshots/asterix-nile.png" aria-label="Enlarge screenshot"><img alt="Asterix jumps across the Nile beside a boat" width="712" height="400" src="screenshots/asterix-nile.png" fetchpriority="high"><svg><use href="#expand"/></svg></a>
+        <figcaption>
+          <button data-step="-1" aria-label="Previous screenshot"><svg class="back"><use href="#arrow"/></svg></button>
+          <span aria-live="polite">Asterix on the Nile</span>
+          <button data-step="1" aria-label="Next screenshot"><svg><use href="#arrow"/></svg></button>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="features" class="wrap features" aria-label="Port features">
+    <div><svg viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(-10 32 32)"><path fill="#f95340" d="M10 15h43l4 4v36H8V18Z"/><path fill="#fff5df" d="M17 15h27v16H17zm1 41V40h29v16Z"/><path d="M36 21v5M24 47h16"/></g></svg><h2>Save your run</h2><p>Three save slots and a quick way back in.</p></div>
+    <div><svg viewBox="0 0 64 64" aria-hidden="true"><path fill="#5ed5ec" d="M13 18a23 23 0 1 1-2 26l8-5a14 14 0 1 0 2-15l8 6L6 34l-1-23Z"/><path d="M33 25v10l7 3"/></svg><h2>Rewind</h2><p>Missed a jump? Hold Backspace and try again.</p></div>
+    <div><svg viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(10 32 32)"><rect x="4" y="12" width="56" height="38" rx="4" fill="#ffca30"/><path fill="#e2faff" d="M12 20h40v22H12z"/><path d="M18 29v-4h5m18 12h5v-4m-22 8 15-20M22 56h20"/></g></svg><h2>Widescreen</h2><p>Try 16:9 or stick to the original playfield.</p></div>
+    <div><svg viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(-12 32 32)"><path fill="#8bd07e" d="M22 17h20q11-4 14 8l5 22q-2 12-11 5l-9-10H23l-9 10Q4 59 3 47l5-22q3-12 14-8Z"/><path d="M14 30h12m-6-6v12" stroke-width="5"/><circle fill="#ef5042" cx="48" cy="26" r="4"/><circle fill="#ffe44b" cx="40" cy="34" r="4"/></g></svg><h2>Your controls</h2><p>Remap the keyboard or plug in a gamepad.</p></div>
+  </section>
+
+  <section id="play" class="band">
+    <div class="wrap start">
+      <div><div class="eyebrow">Downloads &amp; setup</div><h2>How to play</h2>
+        <p>Pick your system to get the right build. The port reads your files locally. No original game data or emulator is included.</p>
+        <div class="switch" aria-label="Choose platform" role="group">
+          <a href="#windows" aria-pressed="true" role="button">Windows</a>
+          <a href="#linux" role="button">Linux</a>
+          <a href="#android" role="button">Android</a>
+        </div>
+        <a class="link" href="https://github.com/derlocke-ng/asterix-remastered/releases">All releases &amp; checksums <svg><use href="#out"/></svg></a>
+      </div>
+      <div class="platform">
+        <article id="windows">
+          <h3>Windows x64 <em>Stable · v0.1.0</em></h3>
+          <a class="button" href="https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.1.0/Asterix-Obelix-Windows-x64.zip"><svg><use href="#down"/></svg>Download ZIP</a>
+          <p>Extract the entire ZIP. Open <code>asterix.exe</code> with <code>SDL3.dll</code> beside it. You can also drop the game file onto the executable.</p>
+        </article>
+        <article id="linux">
+          <h3>Linux x86-64 <em>Stable · v0.1.0</em></h3>
+          <a class="button" href="https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.1.0/Asterix-Obelix-x86_64.AppImage"><svg><use href="#down"/></svg>Download AppImage</a>
+          <p>Allow the AppImage to run as a program in file properties and open it. Or run these commands from the download folder.</p>
+          <pre>chmod +x Asterix-Obelix-x86_64.AppImage
+./Asterix-Obelix-x86_64.AppImage</pre>
+        </article>
+        <article id="android">
+          <h3>Android 8+ <em class="preview">Preview · v0.2.0-dev.1</em></h3>
+          <a class="button" href="https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.1/Asterix-Obelix-Android.apk"><svg><use href="#down"/></svg>Download APK</a>
+          <p>Install the APK on ARM64 or x86-64 and open it in landscape. Tap <strong>Browse files</strong>. Use the left pad to move and the buttons on the right to run, jump and punch.</p>
+          <p class="warning">This test build uses a temporary signing key. An update may require uninstalling, which deletes local saves and imported copies. Keep your originals.</p>
+        </article>
+        <ol>
+          <li><strong>Choose your game.</strong> Browse for your PC ISO, a ZIP containing <code>OBELIX.EPF</code> or the installed <code>OBELIX.EPF</code>. On desktop, you can drop it on the launcher.</li>
+          <li><strong>Pick a Gaul.</strong> Select <b>Launch game</b>, then <b>1 Player Start</b>. Choose Asterix or Obelix and confirm with Enter or A.</li>
+        </ol>
+      </div>
+    </div>
+    <div class="wrap editions">
+      <details><summary>Can I use a SNES cartridge dump?</summary>
+        <p>Use the European <i>Asterix &amp; Obelix</i> (.sfc, .smc or a single-ROM ZIP). The separate game called <i>Asterix</i> is incompatible. Stable v0.1.0 needs your PC files first, then the cartridge for level data.</p>
+        <p>The <a href="https://github.com/derlocke-ng/asterix-remastered/releases/tag/v0.2.0-dev.1">preview</a> can open the cartridge alone. It draws its own HUD because the PC status bar needs PC sprites. Some collisions and animations are approximate. The first preview has no cartridge audio. A full ROM-only playthrough is unverified.</p>
+      </details>
+      <details><summary>How can I play with a friend?</summary>
+        <p>Use the <a href="https://github.com/derlocke-ng/asterix-remastered/releases/tag/v0.2.0-dev.1">co-op preview</a> on Windows, Linux or Android. The stable release is single-player. Cycle <b>1P / Solo</b> to local play. Connect two pads, or use a keyboard or touch for player one and a pad for player two.</p>
+        <p>For experimental LAN play, use the same build and game files. Choose <b>Host</b> and <b>Join</b> and enter the host’s local IPv4 address on both devices. Use a trusted private network only. Traffic on UDP 29296 has no authentication or encryption.</p>
+      </details>
+    </div>
+  </section>
+  <section id="gallery" class="wrap section">
+    <div class="eyebrow">In the game</div><h2>Across the empire</h2>
+    <p>PC gameplay with Sharp at 2× and the experimental 16:9 playfield. Open a shot for a closer look.</p>
+    <div class="photos">
+      <a href="screenshots/asterix-nile.png"><img alt="Asterix jumps across the Nile beside a boat" src="screenshots/asterix-nile.png">Asterix on the Nile</a>
+      <a href="screenshots/obelix-crossing.png"><img alt="Obelix rides a wave in stormy seas" src="screenshots/obelix-crossing.png" loading="lazy">Crossing the Channel</a>
+      <a href="screenshots/obelix-mountain.png"><img alt="Obelix slides down a snowy slope" src="screenshots/obelix-mountain.png" loading="lazy">Mountain slide</a>
+      <a href="screenshots/asterix-hurdles.png"><img alt="Asterix clears the first hurdle ahead of the other runners" src="screenshots/asterix-hurdles.png" loading="lazy">Olympic hurdles</a>
+    </div>
+    <details class="filters"><summary>Compare the four graphics filters</summary>
+      <div class="compare">
+        <div><p>Press <b>F4</b> in the game to change filters. Here you can try each one on the same frame at 2×.</p>
+          <div class="switch" aria-label="Image filter" role="group">
+            <a href="screenshots/asterix-nile.png" role="button" aria-pressed="true">Sharp</a>
+            <a href="screenshots/filter-smooth.png" role="button">Smooth</a>
+            <a href="screenshots/filter-scale3x.png" role="button">Scale3x</a>
+            <a href="screenshots/filter-sprites.png" role="button">Sprites 3x</a>
+          </div>
+        </div>
+        <a href="screenshots/asterix-nile.png"><img src="screenshots/asterix-nile.png" alt="The Nile with the Sharp filter" width="712" height="400"></a>
+      </div>
+    </details>
+  </section>
+  <section id="controls" class="night"><div class="wrap section keys">
+    <div><div class="eyebrow">Quick reference</div><h2>Controls</h2>
+      <p>Use <strong>F1</strong> to rebind actions. Auto behavior follows your last input device, with DOS movement on keyboard and SNES movement on gamepad. You can also pick either style yourself.</p>
+      <p>In the stadium, press Jump to start and tap Run to pick up speed. Jump before each hurdle. For the javelin, hold and release Punch in DOS mode or Jump in SNES mode.</p>
+    </div>
+    <table><thead><tr><th>Action</th><th>Keyboard</th><th>Gamepad</th></tr></thead><tbody>
+      <tr><th>Move</th><td>Arrows / WASD</td><td>D-pad / left stick</td></tr>
+      <tr><th>Run</th><td>Shift</td><td>X</td></tr>
+      <tr><th>Jump</th><td>Space</td><td>A</td></tr>
+      <tr><th>Punch</th><td>X</td><td>B</td></tr>
+      <tr><th>Pause / save</th><td>Esc</td><td>Start</td></tr>
+      <tr><th>Rewind</th><td>Hold Backspace</td><td>Hold LB</td></tr>
+      <tr><th>Level select</th><td>F3</td><td>Back</td></tr>
+      <tr><th>Filters</th><td>F4</td><td>Settings</td></tr>
+    </tbody></table>
+  </div></section>
+  <section id="story" class="wrap section">
+    <div class="eyebrow">Making of</div><h2>From the browser to the bank vault</h2>
+    <div class="story">
+      <article><h3>The first prototype</h3><p>It started in JavaScript. Phaser handled movement and Gun.js connected players in shared rooms. The tricky part was getting a jump to land on the same pixel, every time. The prototype’s arcade physics kept drifting from the original.</p><p>The move to C and SDL3 gave the project control over each game tick. Today the LAN preview exchanges button presses. Both games wait for the same inputs before stepping forward.</p></article>
+      <article><h3>Eleven stubborn safes</h3><p>The bank looked finished until it was time to get out. You need to push barrels into position, reach each safe and release a charged punch. When you climb out of the vault and return, the open safes have to stay open.</p><p>On the PC route, the eleventh safe reveals Zurix. That whole sequence is now part of the campaign test.</p></article>
+      <article><h3>Missing on purpose</h3><p>Each hero clears 24 hurdles over three attempts in the automated Olympic runs. A separate test deliberately misses a jump. It checks that the runner falls, recovers and gets moving again.</p><p>Both heroes have made it from the title screen to the credits on Medium with DOS movement and the original playfield. Widescreen can still change when enemies appear.</p></article>
+    </div>
+    <a class="link" href="https://github.com/derlocke-ng/asterix-remastered/blob/main/docs/development.md">Build and test the port <svg><use href="#out"/></svg></a>
+  </section>
+</main>
+<footer><div class="wrap">
+  <a class="brand" href="#top"><img alt="" src="site/helmet.svg" width="54" height="44">A&amp;O Remastered</a>
+  <p>Unofficial fan project built with help from OpenCode, Claude and Codex. The original game, characters and artwork belong to their respective owners.</p>
+  <a class="link" href="https://github.com/derlocke-ng/asterix-remastered/issues">Report a bug <svg><use href="#out"/></svg></a>
+</div></footer>
+<dialog aria-label="Screenshot viewer">
+  <button class="close" aria-label="Close screenshot"><svg><use href="#plus"/></svg></button>
+  <img alt="">
+  <div class="caption"><button data-step="-1" aria-label="Previous screenshot"><svg class="back"><use href="#arrow"/></svg></button>
+    <span aria-live="polite"></span><button data-step="1" aria-label="Next screenshot"><svg><use href="#arrow"/></svg></button>
+  </div>
+</dialog>
+</body>
+</html>
