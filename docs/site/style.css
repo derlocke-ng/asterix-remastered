@@ -91,6 +91,10 @@ pre,code{font-size:.88em}
 pre{overflow:auto;background:var(--ink);color:white;padding:13px;border-radius:5px}
 .warning{border-left:4px solid var(--red);padding-left:11px;font-size:15px}
 .editions{margin-top:40px}
+.hud-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:22px;text-align:center;margin:20px 0}
+.hud-pair a{text-decoration:none;cursor:zoom-in}
+.hud-pair img{border:var(--line);border-radius:8px;margin-bottom:8px}
+.sound-story{margin-bottom:26px}
 details{border-block:2px solid}
 details+details{border-top:none}
 summary{list-style:none;padding:17px 0;display:flex;align-items:center;justify-content:space-between;gap:14px;cursor:pointer;font-size:20px;font-weight:850}

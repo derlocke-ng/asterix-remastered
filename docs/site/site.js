@@ -73,3 +73,11 @@ choices(document.querySelector('.compare .switch'), '', link => {
   sample.href = sample.querySelector('img').src = link.href;
   sample.querySelector('img').alt = 'The Nile with the ' + link.textContent + ' filter';
 });
+
+// Let linked screenshots and project notes open directly from release pages.
+function revealSection() {
+  const section = document.getElementById(location.hash.slice(1));
+  if (section instanceof HTMLDetailsElement) section.open = true;
+}
+window.addEventListener('hashchange', revealSection);
+revealSection();

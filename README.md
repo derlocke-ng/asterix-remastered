@@ -24,7 +24,7 @@ Captured on PC in v0.1.0 at **2×** with the **Sharp** filter and experimental 1
 
 ## Download and play
 
-**Testing on a phone?** See the [Android and co-op preview](https://github.com/derlocke-ng/asterix-remastered/tree/v0.2.0-dev.1#android-and-co-op-preview) for the APK, touch controls and experimental standalone SNES support.
+**Testing on a phone?** See the [Android and co-op preview](https://github.com/derlocke-ng/asterix-remastered/tree/v0.2.0-dev.2#android-and-co-op-preview) for the APK, touch controls and experimental standalone SNES play with cartridge audio.
 
 ### Stable v0.1.0
 
