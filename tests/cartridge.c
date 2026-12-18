@@ -2,6 +2,7 @@
 #include "view.h"
 #include "romui.h"
 #include "practice.h"
+#include "romrules.h"
 
 #define CHECK(x)                                                                                             \
     do {                                                                                                     \
@@ -90,6 +91,80 @@ static void check_coins(Framebuffer *f) {
     CHECK(faces[5] == faces[0]);
     w.levelTick = 0;
     draw_clear(&w.draw);
+}
+
+/* No modulo fallback for out-of-range poses, no cropped opaque tiles
+ * and no empty frames except intentional pauses in multipart animations. */
+static void check_objects(const u8 *rom) {
+    const int blank[][2] = {{71, 5}, {81, 20}, {83, 12}, {85, 4}, {86, 2}, {87, 11},
+                            {94, 7}, {95, 7}, {98, 16}, {116, 1}, {141, 3}};
+    const int expected[][3] = {
+        /* slot, distinct images, total opaque pixels */
+        {54, 6, 2652},    {65, 6, 4800},    {77, 4, 11632},   {78, 8, 5911},
+        {94, 10, 10593},  {95, 10, 10628},  {96, 8, 1042},    {98, 19, 6541},
+        {116, 4, 2807},   {122, 16, 14816}, {123, 1, 73},     {129, 4, 13649}
+    };
+    int frames = 0;
+    for (int slot = 50; slot <= 142; slot++) {
+        SprBank b = {0};
+        CHECK(rom_object_bank(&b, rom, slot));
+        int distinct = 0, pixels = 0;
+        for (int i = 0; i < b.numFrames; i++) {
+            const SprFrame *f = &b.frames[i];
+            const u8 *data = b.data + f->offset;
+            int n = f->w * f->h, count = 0;
+            for (int j = 0; j < n; j++) count += data[j] != 0;
+            bool empty = false;
+            for (size_t j = 0; j < sizeof blank / sizeof blank[0]; j++)
+                if (slot == blank[j][0] && i == blank[j][1]) empty = true;
+            CHECK((count == 0) == empty);
+            int k = 0;
+            while (k < i && memcmp(data, b.data + b.frames[k].offset, n)) k++;
+            distinct += k == i;
+            pixels += count;
+            frames++;
+        }
+        for (size_t j = 0; j < sizeof expected / sizeof expected[0]; j++)
+            if (slot == expected[j][0])
+                CHECK(distinct == expected[j][1] && pixels == expected[j][2]);
+        spr_free(&b);
+    }
+    CHECK(frames == 763);
+}
+
+static void check_events(int hero) {
+    Practice p = {.snes = true};
+    for (int level = 25; level <= 27; level++) {
+        CHECK(practice_start(&w, level, 1, hero));
+        int starts = 0, cheers = 0;
+        bool carry = false, aim = false, thrown = false;
+        for (int i = 0; i < 650; i++) {
+            u16 keys = i % 20 < 11 ? IN_RUN : 0;
+            if (i >= 300 && i < 344) keys |= IN_JUMP;
+            bool ended = practice_step(&w, &p, keys, NULL);
+            const Player *pl = world_player(&w);
+            starts += !!(pl->sounds & SOUND(FX_START));
+            cheers += !!(pl->sounds & SOUND(FX_CHEER));
+            if (ended) break;
+            if (level != 27 || w.drawPending) continue;
+            bool held = false, meter = false, flying = false;
+            for (int l = 0; l < DRAW_LISTS; l++)
+                for (int j = 0; j < w.draw.n[l]; j++) {
+                    const DrawCmd *d = &w.draw.c[l][j];
+                    if (d->bank == 122) meter = true;
+                    if (d->bank == 96 && d->key != d->y) held = true;
+                    if (d->bank == 96 && d->key == d->y) flying = true;
+                }
+            if (pl->state == 1 && held) carry = true;
+            if (pl->state == 6 && meter && held) aim = true;
+            if (pl->state == 7) {
+                CHECK(!held);
+                if (flying) thrown = true;
+            }
+        }
+        CHECK(starts == 1);
+        if (level == 27) CHECK(carry && aim && thrown && cheers == 1);
+    }
 }
 
 static void check_soldiers(Framebuffer *f) {
@@ -205,6 +280,7 @@ int main(int argc, char **argv) {
     screens_init(&ui, &w);
     Framebuffer f;
     fb_init(&f, 320, 200);
+    check_objects(a.rom);
     check_coins(&f);
     check_opening(&f);
     screens_title(&ui);
@@ -225,11 +301,13 @@ int main(int argc, char **argv) {
     for (int hero = 0; hero < 2; hero++) {
         check_tally(&f, hero);
         check_clock(hero);
+        check_events(hero);
         check_animations(hero);
         for (int i = 0; i < PRACTICE_COUNT; i++) {
             int level = practice_levels[i];
             CHECK(practice_start(&w, level, 1, hero));
             CHECK(w.game.level == level && world_player(&w)->character == hero);
+            if (level == 3) CHECK(w.lv.bg.forceBlend == 1);
             int start = world_player(&w)->x;
             for (int j = 0; j < 175; j++) {
                 u16 keys = IN_RUN | IN_RIGHT;

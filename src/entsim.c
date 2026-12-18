@@ -718,7 +718,7 @@ static void ent_on_hit(EntitySim *s, EntityTables *t, Entity *e, Player *pl) {
         fly_away(s, t, e, pl, 0xb6);
         break;
     case 0x41e879u: /* ent_hit_19: seagull -> feathers */
-        pl->sounds |= SOUND(FX_BIRD);
+        if (!t->cartridge) pl->sounds |= SOUND(FX_BIRD);
         knockout(s, t, e, pl, 0xb9);
         feathers(s, t, x, y, 0x43c1c0u, 0xba, true);
         pl->score += e->score;
@@ -739,7 +739,7 @@ static void ent_on_hit(EntitySim *s, EntityTables *t, Entity *e, Player *pl) {
         pl->score += e->score;
         break;
     case 0x41e9f4u: /* ent_hit_41: eagle */
-        pl->sounds |= SOUND(FX_BIRD);
+        if (!t->cartridge) pl->sounds |= SOUND(FX_BIRD);
         if (e->frame == 0xb) break;
         if (--e->hp > 0) {
             e->state = 2;
@@ -906,7 +906,11 @@ static bool attack_entity(EntitySim *s, Player *pl, bool charged) {
     if (!(l <= c && c - (best->hitW >> 1) * 2 <= r)) return false;
     if (best->flags && !hit_allowed(best, pl)) return false;
     if (charged) best->hp = 0;
-    pl->sounds |= SOUND(FX_HIT);
+    /* The cartridge distinguishes hitting a block from striking an enemy. */
+    if (t->cartridge && best->onHit != 0x41f09fu)
+        pl->sounds |= SOUND(charged ? FX_CHARGED_PUNCH : FX_PUNCH);
+    else
+        pl->sounds |= SOUND(FX_HIT);
     ent_on_hit(s, t, best, pl);
     /* the star where the entity is after its hit routine (0x413789) */
     spawn_dynamic(s, t, 0x7c, best->x, best->y - best->hitH + 0x10);
@@ -939,7 +943,7 @@ static void attack_scenery(EntitySim *s, Player *pl) {
                 g->objective++;
             }
         }
-        pl->sounds |= SOUND(g->level == 23 ? FX_HIT : FX_SAFE);
+        pl->sounds |= SOUND(g->level == 23 && !s->t->cartridge ? FX_HIT : FX_SAFE);
         b->broken = true;
         Entity *e = spawn_dynamic(s, s->t, type, x, y);
         if (e && type == 22) {
@@ -1253,6 +1257,7 @@ static void fish(EntitySim *s, const EntityTables *t, const Level *lv, Entity *e
             e->vy += 0x1000;
             if (!(e->y > e->v4c + 0x96)) {
                 if (e->y >= e->v4c - 0x20 && e->v50 == 0) {
+                    if (pl) pl->sounds |= SOUND(FX_FISH);
                     spawn_dynamic(s, t, 0x63, e->x, level == 6 ? 0xf0 : e->y - 8);
                     e->v50 = 1;
                 }
@@ -1268,6 +1273,7 @@ static void fish(EntitySim *s, const EntityTables *t, const Level *lv, Entity *e
     if (level == 1) {
         if (e->state == 0) {
             if (++e->v4c < 0xc8) return;
+            if (pl) pl->sounds |= SOUND(FX_FISH);
             ent_set_anim(t, e, 0x21);
             e->vy = -0x30000;
             e->state = 1;
@@ -1294,8 +1300,11 @@ static void fish(EntitySim *s, const EntityTables *t, const Level *lv, Entity *e
     }
     ent_addy(e, e->vy);
     e->vy += 0x1000;
+    if (level == 1 && e->y >= 0xe0 && e->y - (e->vy >> 16) < 0xe0 && pl)
+        pl->sounds |= SOUND(FX_SPLASH);
     if (level == 6 && e->y >= 0xe0 && e->vy - 0x1000 >= 0 && e->v50 == 0) {
         e->v50 = 1;
+        if (pl) pl->sounds |= SOUND(FX_SPLASH);
         spawn_dynamic(s, t, 0x63, e->x, 0xf0);
     }
 }
@@ -1573,7 +1582,8 @@ static void bull(EntitySim *s, const EntityTables *t, const Level *lv, Entity *e
     if (e->hp == 0x64) e->hp = s->difficulty + 3;
     switch (e->state) {
     case 0: {
-        o->bullSound = (o->bullSound + 1) & 0x1f; /* (a snort every 32 ticks) */
+        /* 16 PAL frames are about 29 simulation ticks. Keep the PC period. */
+        o->bullSound = (o->bullSound + 1) % (t->cartridge ? 29 : 32);
         if (!o->bullSound && pl) pl->sounds |= SOUND(FX_BULL);
         if (e->v58 <= 0xb4) {
             e->v58++;
@@ -1752,7 +1762,7 @@ static void sprite(EntitySim *s, int list, int x, int y, int frame, u32 bank) {
     if (s->draw) draw_add(s->draw, list, x, y, frame, bank);
 }
 
-static void referee(EntitySim *s, Entity *e) {
+static void referee(EntitySim *s, Entity *e, Player *pl) {
     if (!s->game) return;
     Olympics *o = &s->game->oly;
     switch (e->state) {
@@ -1778,6 +1788,7 @@ static void referee(EntitySim *s, Entity *e) {
         break;
     case 2: o->started = true; break;
     case 3:
+        if (!o->started && pl) pl->sounds |= SOUND(FX_START);
         o->started = true;
         if (e->v4c <= 0x15e) { /* "go!" */
             e->v4c++;
@@ -2360,9 +2371,13 @@ static Entity *ent_handler(EntitySim *s, EntityTables *t, const Level *lv, Entit
     case 49: popper(t, lv, e); break;
     case 108: /* ent_update_108: chariot; while it lives the camera does not scroll back */
         s->noScrollLeft = true;
+        if (pl && t->cartridge && s->tick % 29 == 0) pl->sounds |= SOUND(FX_BULL);
         ent_addx(e, e->vx);
         break;
-    case 109: ent_addx(e, e->vx); break;
+    case 109:
+        if (pl && e->frame == 4 && e->animDelay == 1) pl->sounds |= SOUND(FX_WHIP);
+        ent_addx(e, e->vx);
+        break;
     case 24: /* ent_update_24: the chariot's place: it drives off (with 108 and 109) when the player comes facing right */
         if (e->v50 == 1) {
             ent_addx(e, e->vx);
@@ -2405,6 +2420,7 @@ static Entity *ent_handler(EntitySim *s, EntityTables *t, const Level *lv, Entit
                 n->vy = (i32)0xfffe8000;
                 n->vx = e->mirror ? (i32)0xffff0000 : 0x10000;
                 n->mirror = true;
+                if (pl) pl->sounds |= SOUND(FX_ROLL);
                 n->v4c = 0x10e;
                 e->v4c = 0x10e;
             }
@@ -2418,6 +2434,7 @@ static Entity *ent_handler(EntitySim *s, EntityTables *t, const Level *lv, Entit
         d = probe(lv, e->x, e->y);
         if (d < 0 && d > -6) {
             e->y += d;
+            if (pl && e->vy > 0x10000) pl->sounds |= SOUND(FX_BOUNCE);
             e->vy >>= 1;
             e->vy = -e->vy;
         }
@@ -2639,7 +2656,7 @@ static Entity *ent_handler(EntitySim *s, EntityTables *t, const Level *lv, Entit
         ent_addx(e, e->mirror ? -0x28000 : 0x28000);
         e->onCollide = 0x41eb08u;
         break;
-    case 55: referee(s, e); break;
+    case 55: referee(s, e, pl); break;
     case 38: { /* ent_update_38: (RUGBY) the frame of every type-38 animation by where it is on the screen */
         int v = s->camX + 0x73 > e->x ? 0 : s->camX + 0xd7 > e->x ? 1 : 2;
         anim_poke(t, 0x43a716u, (u16)v);
@@ -2742,6 +2759,7 @@ static Entity *ent_handler(EntitySim *s, EntityTables *t, const Level *lv, Entit
         e->y = e->v4c;
         e->state = 1;
         ent_set_anim(t, e, 0xd6);
+        if (pl && (u32)e->v58 == OLY_RESULT_ADDR + 4 * OLY_PLAYER) pl->sounds |= SOUND(FX_CHEER);
         if (s->game && (u32)e->v58 - OLY_RESULT_ADDR < 12) s->game->oly.result[((u32)e->v58 - OLY_RESULT_ADDR) / 4] = e->x - e->right;
         break;
     case 32: /* ent_update_32: trapdoor: keeps three tiles of floor over its hole */
@@ -2870,7 +2888,10 @@ static Entity *ent_handler(EntitySim *s, EntityTables *t, const Level *lv, Entit
             ent_free(e);
             break;
         }
-        if (--e->v4c == 0) spawn_dynamic(s, t, 0x63, e->x, e->y - 8);
+        if (--e->v4c == 0) {
+            if (pl) pl->sounds |= SOUND(FX_SPLASH);
+            spawn_dynamic(s, t, 0x63, e->x, e->y - 8);
+        }
         break;
     case 99: /* ent_update_99: splash */
         if (e->animCtl == -2) ent_free(e);
@@ -2882,10 +2903,16 @@ static Entity *ent_handler(EntitySim *s, EntityTables *t, const Level *lv, Entit
         off_screen_ahead(s, e);
         break;
     case 72: /* ent_update_72: sculptor: chips (149) fly on frames 3 and 12 */
-        if ((e->frame == 3 || e->frame == 0xc) && e->animDelay == 1) chips(s, t, e, 0x43be88u, 0x43bed8u);
+        if ((e->frame == 3 || e->frame == 0xc) && e->animDelay == 1) {
+            if (pl) pl->sounds |= SOUND(FX_CHISEL);
+            chips(s, t, e, 0x43be88u, 0x43bed8u);
+        }
         break;
     case 84: /* ent_update_84: sculptor: chips on frame 14 */
-        if (e->frame == 0xe && e->animDelay == 1) chips(s, t, e, 0x43bfe0u, 0x43c030u);
+        if (e->frame == 0xe && e->animDelay == 1) {
+            if (pl) pl->sounds |= SOUND(FX_CHISEL);
+            chips(s, t, e, 0x43bfe0u, 0x43c030u);
+        }
         break;
     case 149: /* ent_update_149: a chip */
         ent_move(e);
@@ -3008,7 +3035,10 @@ static Entity *ent_handler(EntitySim *s, EntityTables *t, const Level *lv, Entit
                 v = -v;
                 o = -o;
             }
-            if (!blocked) ent_addx(e, v);
+            if (!blocked) {
+                if (!wasPushed || s->tick % 20 == 0) pl->sounds |= SOUND(FX_PUSH);
+                ent_addx(e, v);
+            }
             pl_set_x(pl, e->x - o - (v >> (run ? 0xb : 0xa)));
         } else {
             if (wasPushed && pl && pl->state != PS_JUMP && pl->state != PS_DEAD) {
@@ -3760,6 +3790,18 @@ void entsim_tick(EntitySim *s, const LevelEntities *le, EntityTables *t, const L
      * logic tick. */
     if (!s->externalFrame) s->frameCounter = (2 * s->tick + (u32)s->framePhase) / 3 + (u32)s->frameOffset;
     s->tick++;
+    /* The PAL game periodically calls out visible animals. Use a fixed
+     * interval within its 64..95 frame range so audio cannot change the
+     * gameplay RNG. One bit per species keeps swarms from stacking. */
+    if (t->cartridge && pl && s->tick % 144 == 0) {
+        for (int i = 0; i < ENT_SLOTS; i++) {
+            const Entity *e = &s->e[i];
+            if (e->x < camX || e->x >= camX + 320 || e->y < camY || e->y >= camY + 240) continue;
+            if (e->type == 19) pl->sounds |= SOUND(FX_BIRD);
+            if (e->type == 46) pl->sounds |= SOUND(FX_BEES);
+            if (e->type == 70) pl->sounds |= SOUND(FX_DOG);
+        }
+    }
     for (int i = 0; i < ENT_SLOTS; i++) {
         s->preAnimFrame[i] = s->preAnimBank[i] = -1;
         s->freedInUpdate[i] = 0;

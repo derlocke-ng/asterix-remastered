@@ -1,13 +1,11 @@
-## Updated SNES colors for existing saves
+## SNES sprite, animation and sound fixes
 
-Loading a save from v0.2.0 now refreshes the soldiers’ colors and fog shading while preserving progress and animated scenery. We tested saves from both heroes on all 44 stages with the European cartridge and the PC game.
+The fixes apply to the standalone European cartridge on Android, Windows and Linux.
 
-**Updating Android from v0.2.0 or v0.2.1?** Install **Asterix-Obelix-Android.apk** over your current version and tap **Update**. You can go directly to v0.2.2 and keep your saves, settings and imports.
+- The Olympic runners carry javelins, the aiming meter shows the angle, and the broken hurdle uses its own sprite. Both heroes now carry a spear through the run-up and release it on the throw.
+- Horses, riders, rolling barrels, disguised Romans, falling platforms, catapults, rugby players and the bull use corrected animation frames. London fog no longer hides characters behind solid bands.
+- The sprint and hurdles use the event music. Listen for the start signal, crowd reaction, hoofbeats, barrel movement, water splashes and animals. Skidding, landing, punching an enemy and hitting a bonus block now have distinct sounds.
 
-## Also included from v0.2.1
+We sampled all 44 stage selections with each hero in Snes9x. The native tests also check 763 object frames and play both campaigns through the credits. Some poses and sound timings remain approximate.
 
-- Gold coins now spin through all five cartridge frames together, including coins that appear from bonus blocks.
-- Roman soldiers keep their upper bodies, shields and weapons as they patrol, attack and turn. This also fixes missing guards and several enemy animations that used the wrong sprites.
-- Confirming a language plays the cartridge’s dog bark. Moving between flags and selecting other menu items keep their original chimes.
-
-The same fixes apply to standalone European SNES games on Android, Windows and Linux. They use graphics and sound from your cartridge file. PC game files are optional.
+**Updating Android from v0.2.0 or later?** Install **Asterix-Obelix-Android.apk** over your current copy and tap **Update** to keep your saves, settings and imports.

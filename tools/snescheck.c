@@ -2,6 +2,7 @@
  * Snes9x libretro headers and shared library. Never linked to the game. */
 #include "libretro.h"
 #include "world.h"
+#include "practice.h"
 #include "romui.h"
 #include "disc.h"
 
@@ -229,6 +230,46 @@ static void compare(const char *rom, const char *pc, int hero, bool pal) {
     assets_close(&data);
 }
 
+/* Development only. Restore the character menu, set the European cartridge's
+ * starting stage in WRAM and let the normal loader populate VRAM and the APU.
+ * Capture several points since map transitions vary between stages. */
+static void sweep(const char *hero) {
+    size_t size = retro_serialize_size();
+    void *state = xmalloc(size);
+    if (!size || !retro_serialize(state, size) || retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM) < 0x20000)
+        die("Missing save state or WRAM support");
+    for (int i = 0; i < PRACTICE_COUNT; i++) {
+        if (!retro_unserialize(state, size)) die("Cannot restore character selection");
+        u8 *ram = retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+        if (!ram || ram[0x1183] != 1) die("Unexpected starting stage");
+        int level = practice_levels[i], stage = level + (level <= 20 ? 1 : 2);
+        ram[0x1183] = stage;
+        for (int t = 0; t <= 1250; t++) {
+            buttons = t < 4 ? 8 : 0; /* Start */
+            if (t > 370) {
+                int q = t - 371;
+                buttons = (q % 320 < 300 ? 128 : 0) | 2; /* Right + Y */
+                if (q % 83 < 14) buttons |= 256;
+                if (q % 88 < 33) buttons |= 1;
+                if ((level == 12 || (level >= 25 && level <= 27)) && q % 10 >= 5) buttons &= ~2u;
+                if ((level == 1 || level == 21 || level == 23 || level == 24 || level == 14 ||
+                     level == 17) && q % 140 < 90)
+                    buttons |= 32;
+            }
+            if (t == 400 || t == 600 || t == 900 || t == 1100)
+                snprintf(output, sizeof output, "%s-%02d-%04d.ppm", hero, level, t);
+            frame++;
+            retro_run();
+            if (output[0]) die("No reference video for level %d", level);
+            /* The stadium selector goes straight to the first race. */
+            if (t == 300 && rd16le(ram + 0x1097) != (level == 12 ? 27 : stage))
+                die("Wrong stage for %s level %d", hero, level);
+        }
+    }
+    printf("%s reached %d PAL stage selections\n", hero, PRACTICE_COUNT);
+    free(state);
+}
+
 int main(int argc, char **argv) {
     if (argc != 2 && argc != 4) {
         fprintf(stderr, "usage: snescheck ROM [PC|- asterix|obelix] < buttons.txt\n");
@@ -256,6 +297,11 @@ int main(int argc, char **argv) {
     const char *pad = "BYsSudlrAXLR";
     char line[1200], keys[32], path[1024];
     while (fgets(line, sizeof line, stdin)) {
+        if (!strncmp(line, "@stages", 7)) {
+            if (argc != 4 || (strcmp(argv[3], "asterix") && strcmp(argv[3], "obelix"))) return 2;
+            sweep(argv[3]);
+            break;
+        }
         if (!strncmp(line, "@village", 8)) {
             if (argc == 4) {
                 if (strcmp(argv[3], "asterix") && strcmp(argv[3], "obelix")) return 2;

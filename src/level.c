@@ -537,7 +537,10 @@ bool level_load(Level *lv, const Assets *a, const char *name, const BasePalette 
     /* FUN_0040d819: TOWER/COFFR blend every row, CROSSING/PALACE/GAMES none
      * (their auto-scrolling rows are drawn opaque: PALACE's clouds sit on
      * lilac sky, not on the backdrop colour - checked against the real game). */
-    if (lv->exeIndex == LVL_TOWER || lv->exeIndex == LVL_COFFR) lv->bg.forceBlend = 1;
+    /* The cartridge's London mist also covers the player. Its rows
+     * lack the PC auto-scroll flags used to detect translucency. */
+    if (lv->exeIndex == LVL_TOWER || lv->exeIndex == LVL_COFFR || (rom_only(a) && lv->exeIndex == 3))
+        lv->bg.forceBlend = 1;
     if (lv->exeIndex == 1 || lv->exeIndex == 0x10 || lv->exeIndex == 0xc) lv->bg.forceBlend = 0;
     build_col_map(lv);
     if (rom_only(a) && lv->exeIndex == 0) {

@@ -26,7 +26,20 @@ enum {
     /* Extra cartridge cues live outside the three PC banks. */
     FX_LAND = 48,
     FX_NAVIGATE = 49,
-    FX_BARK = 50
+    FX_BARK = 50,
+    FX_PUNCH = 51,
+    FX_CHARGED_PUNCH = 52,
+    FX_START = 53,
+    FX_CHEER = 54,
+    FX_SPLASH = 55,
+    FX_FISH = 56,
+    FX_BEES = 57,
+    FX_DOG = 58,
+    FX_ROLL = 59,
+    FX_BOUNCE = 60,
+    FX_CHISEL = 61,
+    FX_PUSH = 62,
+    FX_WHIP = 63
 };
 #define SOUND(id) (UINT64_C(1) << (id))
 

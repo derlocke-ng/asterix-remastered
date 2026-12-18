@@ -15,6 +15,13 @@ trap 'rm -rf "$tmp"' EXIT
     "$root/tools/snescheck.c" "$1/libaocore.a" "$core/snes9x_libretro.so" \
     -lm -lz -o "$tmp/snescheck"
 for hero in obelix asterix; do
+    if [ "${SNES_SWEEP:-0}" = 1 ]; then
+        # Stop just before confirming the selected hero.
+        sed '/^350 -/,$d' "$root/tests/snes/$hero.txt" | sed '$d' > "$tmp/stages"
+        echo '@stages' >> "$tmp/stages"
+        "$tmp/snescheck" "$3" "$4" "$hero" < "$tmp/stages"
+        continue
+    fi
     "$tmp/snescheck" "$3" "$4" "$hero" < "$root/tests/snes/$hero.txt"
     # Continue with ordinary, unmodified joypad events for the power-up.
     sed '/^@village/,$d' "$root/tests/snes/$hero.txt" > "$tmp/power"

@@ -59,13 +59,13 @@ static const MotionFrames hero_frames[2][45] = {
         {3, {192, 193, 194}},                                           /* OBTRY */
         {8, {96, 97, 98, 99, 96, 97, 98, 99}},                          /* OCLIMB1 */
         {5, {222, 223, 131, 225, 130}},                                 /* OGETUP */
-        {8, {144, 147, 249, 250, 251, 252, 253, 254}},                  /* OJAVELO1 */
+        {8, {249, 250, 251, 252, 253, 254, 255, 256}},                  /* OJAVELO1 */
         {2, {39, 40}},                                                  /* OJAVELO2 */
         {4, {116, 117, 118, 119}},                                      /* OJUMPF1 */
         {5, {189, 134, 135, 127, 133}},                                 /* OJUMPS */
         {7, {207, 201, 202, 203, 204, 205, 206}},                       /* OKICK1 */
         {8, {100, 101, 102, 103, 104, 105, 106, 107}},                  /* OPUSH */
-        {8, {58, 241, 242, 243, 244, 245, 246, 247}},                   /* ORUNJAVE */
+        {10, {240, 241, 242, 243, 244, 245, 246, 247, 257, 248}},       /* ORUNJAVE */
         {7, {127, 211, 211, 212, 212, 133, 213}},                       /* ORUNPASS */
         {6, {80, 75, 82, 83, 84, 85}},                                  /* OSKIDBAL */
         {4, {128, 129, 130, 131}},                                      /* OSNOW */
@@ -106,13 +106,13 @@ static const MotionFrames hero_frames[2][45] = {
         {6, {186, 187, 188, 189, 190, 191}},            /* ABTRY */
         {8, {80, 81, 82, 83, 80, 81, 82, 83}},          /* ACLIMB1 */
         {5, {215, 215, 215, 215, 216}},                 /* AGETUP */
-        {8, {239, 235, 236, 237, 238, 239, 239, 239}},  /* AJAVELO1 */
+        {8, {236, 237, 238, 17, 18, 1, 1, 1}},  /* AJAVELO1 */
         {4, {239, 240, 241, 242}},                      /* AJAVELO2 */
         {2, {104, 105}},                                /* AJUMPF1 */
         {6, {109, 110, 111, 112, 113, 114}},            /* AJUMPS */
         {8, {192, 193, 194, 195, 196, 197, 198, 199}},  /* AKICK1 */
         {10, {84, 85, 86, 86, 87, 88, 89, 86, 90, 91}}, /* APUSH */
-        {8, {227, 228, 229, 230, 231, 232, 233, 234}},  /* ARUNJAVE */
+        {10, {227, 228, 229, 230, 231, 232, 233, 234, 239, 235}}, /* ARUNJAVE */
         {3, {205, 206, 230}},                           /* ARUNPASS */
         {3, {62, 63, 64}},                              /* ASKIDBAL */
         {4, {119, 120, 121, 120}},                      /* ASNOW */
@@ -240,8 +240,8 @@ static bool object_load(ObjectSource *s, const u8 *rom, const u8 *ref) {
     return true;
 }
 
-static bool object_render(u8 *out, int width, int height, int shiftY, const ObjectSource *s, int frame,
-                          const u8 map[16]) {
+static bool object_render(u8 *out, int width, int height, int shiftX, int shiftY, const ObjectSource *s,
+                          int frame, const u8 map[16]) {
     const Blob *src = &s->frames, *tiles = s->pool.data ? &s->pool : src;
     if (!src->size || frame < 0 || frame >= src->data[0]) return false;
     size_t off = 1;
@@ -252,22 +252,26 @@ static bool object_render(u8 *out, int width, int height, int shiftY, const Obje
     if (off >= src->size) return false;
     int count = src->data[off++];
     if (off + count * 5 > src->size) return false;
+    bool complete = true;
     for (int j = count - 1; j >= 0; j--) {
         const u8 *cmd = src->data + off + 5 * j;
-        int x0 = width / 2 + (i8)cmd[0], y0 = height + shiftY + (i8)cmd[1];
+        int x0 = width / 2 + shiftX + (i8)cmd[0], y0 = height + shiftY + (i8)cmd[1];
         int flags = cmd[2], dim = (flags & 1) ? 16 : 8;
         size_t start = rd16le(cmd + 3);
-        if (start + dim * dim / 2 > tiles->size) continue;
+        if (start + dim * dim / 2 > tiles->size) return false;
         for (int y = 0; y < dim; y++)
             for (int x = 0; x < dim; x++) {
                 int dx = x0 + x, dy = y0 + y;
-                if ((unsigned)dx >= (unsigned)width || (unsigned)dy >= (unsigned)height) continue;
                 int u = (flags & 64) ? dim - 1 - x : x, v = (flags & 128) ? dim - 1 - y : y;
                 u8 c = rom_pixel(tiles->data + start + 32 * (u / 8 + 2 * (v / 8)), u & 7, v & 7);
-                if (c) out[dy * width + dx] = map[c];
+                if (!c) continue;
+                if ((unsigned)dx >= (unsigned)width || (unsigned)dy >= (unsigned)height)
+                    complete = false;
+                else
+                    out[dy * width + dx] = map[c];
             }
     }
-    return true;
+    return complete;
 }
 /* Presentation screens own their palettes. Keep the object's original
  * indices instead of finding approximate colours in the gameplay palette. */
@@ -280,19 +284,30 @@ bool rom_scene_bank(SprBank *b, const u8 *rom, int object, int base) {
         return false;
     }
     u8 map[16];
-    for (int i = 0; i < 16; i++) map[i] = base + i;
+    for (int i = 0; i < 16; i++)
+        map[i] = base + i;
     indexed_bank(b, src.frames.data[0], 96, 64);
     for (int i = 0; i < b->numFrames; i++)
-        object_render(b->data + b->frames[i].offset, 96, 64, 0, &src, i, map);
+        object_render(b->data + b->frames[i].offset, 96, 64, 0, 0, &src, i, map);
     object_free(&src);
     return true;
 }
 
+/* The simulation indexes the PC draw lists. Match each entry to a cartridge
+ * pose and translate its hardware origin to our bottom-centred draw point.
+ * AT offsets move the entire layout, including tiles below the origin.
+ * BLANK is an intentional gap in a multi-part animation. */
+typedef struct {
+    u8 bank, frame;
+    i8 x, y;
+} ObjectPose;
 typedef struct {
     int count;
-    u16 pose[40];
+    ObjectPose pose[40];
 } ObjectSet;
-#define OBJ(bank, frame) ((bank) * 256 + (frame))
+#define AT(bank, frame, x, y) {bank, frame, x, y}
+#define OBJ(bank, frame)      AT(bank, frame, 0, 0)
+#define BLANK                 OBJ(UINT8_MAX, 0)
 static const ObjectSet objects[] = {
     {16,
      {OBJ(72, 0), OBJ(72, 1), OBJ(72, 2), OBJ(72, 3), OBJ(71, 0), OBJ(71, 1), OBJ(75, 1), OBJ(75, 0),
@@ -301,104 +316,129 @@ static const ObjectSet objects[] = {
     {35,
      {OBJ(142, 0), OBJ(142, 1), OBJ(142, 2), OBJ(142, 3), OBJ(142, 4), OBJ(141, 0), OBJ(143, 0),
       OBJ(144, 0), OBJ(139, 0), OBJ(145, 0), OBJ(146, 0), OBJ(147, 0), OBJ(148, 0), OBJ(149, 0),
-      OBJ(140, 0), OBJ(151, 0), OBJ(151, 1), OBJ(151, 2), OBJ(126, 0), OBJ(126, 1), OBJ(126, 2),
+      OBJ(140, 0), OBJ(151, 0), OBJ(151, 1), OBJ(151, 0), OBJ(126, 0), OBJ(126, 1), OBJ(126, 2),
       OBJ(126, 3), OBJ(126, 4), OBJ(137, 0), OBJ(137, 1), OBJ(137, 2), OBJ(124, 0), OBJ(124, 1),
       OBJ(124, 2), OBJ(135, 0), OBJ(135, 1), OBJ(135, 2), OBJ(123, 0), OBJ(150, 0), OBJ(150, 0)}}, /* BONUS */
-    {25,
-     {OBJ(15, 6), OBJ(15, 0), OBJ(15, 1), OBJ(15, 2), OBJ(15, 3), OBJ(15, 4), OBJ(15, 5),
-      OBJ(13, 1), OBJ(13, 0), OBJ(13, 2), OBJ(6, 0), OBJ(6, 1), OBJ(6, 2), OBJ(5, 0),
-      OBJ(5, 1), OBJ(5, 2), OBJ(7, 1), OBJ(7, 0), OBJ(7, 2), OBJ(9, 1), OBJ(9, 0),
-      OBJ(9, 2), OBJ(9, 3), OBJ(22, 0), OBJ(125, 0)}}, /* ROMANS1 */
+    {25, {OBJ(15, 6),      OBJ(15, 0),      OBJ(15, 1),      OBJ(15, 2),      OBJ(15, 3),
+          OBJ(15, 4),      OBJ(15, 5),      OBJ(13, 1),      OBJ(13, 0),      OBJ(13, 2),
+          AT(6, 0, 0, 11), AT(6, 1, 0, 11), AT(6, 2, 0, 11), AT(5, 0, 0, 11), AT(5, 1, 0, 11),
+          AT(5, 2, 0, 11), AT(7, 1, 0, 11), AT(7, 0, 0, 11), AT(7, 2, 0, 11), AT(9, 1, 0, 8),
+          OBJ(9, 0),       OBJ(9, 2),       OBJ(9, 3),       OBJ(22, 0),      OBJ(125, 0)}}, /* ROMANS1 */
     {9,
-     {OBJ(55, 0), OBJ(55, 0), OBJ(55, 0), OBJ(55, 0), OBJ(55, 0), OBJ(55, 0), OBJ(55, 4), OBJ(55, 5),
-      OBJ(55, 7)}},                                                                /* BUSHY1 */
-    {6, {OBJ(57, 0), OBJ(57, 1), OBJ(57, 2), OBJ(57, 3), OBJ(57, 4), OBJ(57, 0)}}, /* BUSHY2 */
-    {6, {OBJ(64, 0), OBJ(64, 1), OBJ(64, 2), OBJ(64, 3), OBJ(64, 4), OBJ(64, 5)}}, /* BOAR1 */
+     {AT(55, 0, 0, -1), AT(55, 1, 0, -1), AT(55, 2, 0, -1), AT(55, 3, 0, -1), AT(55, 0, 0, -1),
+      AT(55, 1, 0, -1), AT(55, 4, 0, -1), AT(55, 5, 0, -1), AT(55, 6, 0, -1)}}, /* BUSHY1 */
+    {6,
+     {AT(55, 14, 0, -1), AT(55, 8, 0, -1), AT(55, 9, 0, -1), AT(55, 10, 0, -1), AT(55, 11, 0, -1),
+      OBJ(57, 0)}}, /* BUSHY2 */
+    {6,
+     {AT(64, 0, 0, -2), AT(64, 1, 0, -2), AT(64, 2, 0, -2), AT(64, 3, 0, -2), AT(64, 4, 0, -2),
+      AT(64, 5, 0, -2)}}, /* BOAR1 */
     {9,
-     {OBJ(64, 0), OBJ(64, 1), OBJ(64, 2), OBJ(64, 3), OBJ(64, 11), OBJ(64, 5), OBJ(64, 6), OBJ(64, 7),
-      OBJ(64, 8)}},                                                                     /* BOAR2 */
-    {3, {OBJ(25, 2), OBJ(25, 3), OBJ(25, 10)}}, /* WHIPPY1 */
-    {3, {OBJ(25, 0), OBJ(25, 1), OBJ(25, 4)}}, /* WHIPPY2 */
-    {3, {OBJ(25, 5), OBJ(25, 6), OBJ(25, 7)}}, /* WHIPPY3 */
-    {2, {OBJ(25, 8), OBJ(25, 9)}}, /* WHIPPY4 */
-    {7, {OBJ(3, 0), OBJ(0, 0), OBJ(4, 0), OBJ(0, 0), OBJ(4, 0), OBJ(0, 0), OBJ(3, 0)}}, /* BOAT */
-    {6, {OBJ(30, 0), OBJ(30, 1), OBJ(30, 2), OBJ(30, 3), OBJ(30, 4), OBJ(30, 5)}},      /* FISH1 */
-    {4, {OBJ(36, 0), OBJ(36, 1), OBJ(36, 2), OBJ(36, 3)}},                              /* SPLASH */
+     {AT(64, 6, 0, -2), AT(64, 6, 0, -2), AT(64, 6, 0, -2), AT(64, 11, 0, -2), AT(64, 12, 0, -2),
+      AT(64, 13, 0, -2), AT(64, 7, 0, -12), AT(64, 0, 0, -2), AT(64, 1, 0, -2)}}, /* BOAR2 */
+    {3, {OBJ(25, 2), OBJ(25, 3), OBJ(25, 10)}},                                   /* WHIPPY1 */
+    {3, {OBJ(25, 0), OBJ(25, 1), OBJ(25, 4)}},                                    /* WHIPPY2 */
+    {3, {OBJ(25, 5), OBJ(25, 6), OBJ(25, 7)}},                                    /* WHIPPY3 */
+    {2, {OBJ(25, 8), OBJ(25, 9)}},                                                /* WHIPPY4 */
+    {7,
+     {AT(3, 1, 0, -4), AT(0, 1, 0, -4), AT(0, 0, 0, -4), AT(0, 2, 0, -4), AT(0, 0, 0, -4), AT(0, 3, 0, -4),
+      AT(3, 3, 0, -4)}}, /* BOAT */
+    {6,
+     {AT(30, 0, 0, -20), AT(30, 1, 0, -20), AT(30, 2, 0, -20), AT(30, 3, 0, -20), AT(30, 4, 0, -20),
+      AT(30, 5, 0, -20)}},                                                        /* FISH1 */
+    {4, {AT(36, 0, 0, -3), AT(36, 1, 0, -9), AT(36, 2, 0, -1), AT(36, 3, 0, 5)}}, /* SPLASH */
     {14,
-     {OBJ(49, 0), OBJ(49, 0), OBJ(49, 0), OBJ(49, 0), OBJ(49, 6), OBJ(49, 5), OBJ(49, 6), OBJ(49, 7),
-      OBJ(49, 9), OBJ(49, 8), OBJ(49, 0), OBJ(49, 11), OBJ(49, 12), OBJ(49, 13)}}, /* ROMBAREL */
-    {6, {OBJ(35, 0), OBJ(35, 0), OBJ(35, 0), OBJ(35, 0), OBJ(35, 0), OBJ(35, 0)}}, /* BARREL1 */
+     {OBJ(49, 0), OBJ(49, 1), OBJ(49, 2), OBJ(49, 3), OBJ(49, 6), OBJ(49, 4), OBJ(49, 7), OBJ(49, 8),
+      OBJ(49, 9), OBJ(49, 8), OBJ(49, 0), OBJ(49, 7), OBJ(49, 9), OBJ(49, 5)}},    /* ROMBAREL */
+    {6, {OBJ(35, 0), OBJ(35, 1), OBJ(35, 2), OBJ(35, 3), OBJ(35, 4), OBJ(35, 5)}}, /* BARREL1 */
     {14,
-     {OBJ(24, 10), OBJ(24, 11), OBJ(24, 12), OBJ(24, 14), OBJ(24, 15), OBJ(24, 16), OBJ(24, 0),
-      OBJ(24, 1), OBJ(24, 2), OBJ(24, 5), OBJ(24, 9), OBJ(24, 6), OBJ(24, 7), OBJ(24, 8)}}, /* CENT1 */
-    {6, {OBJ(46, 3), OBJ(46, 4), OBJ(46, 12), OBJ(46, 5), OBJ(46, 13), OBJ(46, 14)}}, /* BANDIT1 */
-    {4, {OBJ(46, 6), OBJ(46, 3), OBJ(46, 7), OBJ(46, 3)}}, /* BANDIT2 */
-    {5, {OBJ(46, 12), OBJ(46, 5), OBJ(46, 1), OBJ(46, 0), OBJ(46, 2)}}, /* BANDIT3 */
-    {1, {OBJ(46, 8)}}, /* BANDIT5 */
-    {6, {OBJ(46, 9), OBJ(46, 10), OBJ(46, 11), OBJ(46, 13), OBJ(46, 14), UINT16_MAX}}, /* BANDIT6 */
-    {2, {OBJ(58, 0), OBJ(58, 1)}},                                                 /* TRAP1 */
-    {5, {OBJ(51, 0), OBJ(51, 1), OBJ(51, 2), OBJ(51, 3), OBJ(51, 4)}},             /* TRONC1 */
-    {4, {OBJ(32, 0), OBJ(32, 1), OBJ(32, 2), OBJ(32, 3)}},                         /* TRONC2A */
-    {4, {OBJ(32, 0), OBJ(32, 1), OBJ(32, 2), OBJ(32, 3)}},                         /* TRONC2B */
-    {4, {OBJ(32, 0), OBJ(32, 1), OBJ(32, 2), OBJ(32, 3)}},                         /* TRONC2C */
-    {4, {OBJ(53, 0), OBJ(53, 1), OBJ(53, 2), OBJ(53, 3)}},                         /* HORSE */
+     {OBJ(24, 10), OBJ(24, 11), OBJ(24, 12), OBJ(24, 14), OBJ(24, 15), OBJ(24, 16), OBJ(24, 0), OBJ(24, 1),
+      OBJ(24, 2), OBJ(24, 5), OBJ(24, 9), OBJ(24, 6), OBJ(24, 7), OBJ(24, 8)}}, /* CENT1 */
+    {6,
+     {AT(46, 3, 0, -2), AT(46, 4, 0, -2), AT(46, 12, 0, -2), AT(46, 5, 0, -2), AT(46, 13, 0, -2),
+      AT(46, 14, 0, -2)}},                                                         /* BANDIT1 */
+    {4, {AT(46, 6, 0, -2), AT(46, 3, 0, -2), AT(46, 7, 0, -2), AT(46, 3, 0, -2)}}, /* BANDIT2 */
+    {5,
+     {AT(46, 12, 0, -2), AT(46, 5, 0, -2), AT(46, 1, 0, -2), AT(46, 0, 0, -2),
+      AT(46, 2, 0, -2)}},    /* BANDIT3 */
+    {1, {AT(46, 8, 0, -2)}}, /* BANDIT5 */
+    {6,
+     {AT(46, 9, 0, -2), AT(46, 10, 0, -2), AT(46, 11, 0, -2), AT(46, 13, 0, -2), AT(46, 14, 0, -2),
+      BLANK}},                     /* BANDIT6 */
+    {2, {OBJ(58, 0), OBJ(58, 1)}}, /* TRAP1 */
+    {5,
+     {AT(56, 6, -22, -2), AT(56, 7, -22, -2), AT(56, 8, -22, -2), AT(56, 9, -22, -2),
+      AT(56, 10, -22, -2)}},                                                                 /* TRONC1 */
+    {4, {AT(56, 0, -22, -2), AT(56, 1, -22, -2), AT(56, 2, -22, -2), AT(56, 5, -22, -2)}},   /* TRONC2A */
+    {4, {AT(56, 5, -22, -2), AT(56, 4, -22, -2), AT(56, 11, -22, -2), AT(56, 12, -22, -2)}}, /* TRONC2B */
+    {4, {AT(56, 13, 22, -2), AT(56, 3, 22, -2), AT(56, 11, 22, -2), AT(56, 4, 22, -2)}},     /* TRONC2C */
+    {4, {AT(54, 0, 8, 0), AT(54, 1, 8, 0), AT(54, 2, 8, 0), AT(54, 3, 8, 0)}},               /* HORSE */
     {8,
-     {OBJ(52, 0), OBJ(52, 1), OBJ(52, 2), OBJ(52, 3), OBJ(52, 4), OBJ(52, 5), OBJ(52, 6),
-      OBJ(52, 7)}},                                        /* CAVALIER */
-    {4, {OBJ(52, 0), OBJ(52, 1), OBJ(52, 2), OBJ(52, 3)}}, /* CHAR */
-    {3, {OBJ(45, 0), OBJ(45, 1), OBJ(45, 2)}},             /* SPECTATE */
-    {21,
-     {OBJ(78, 0),  OBJ(78, 1),  OBJ(78, 2),  OBJ(78, 3),  OBJ(78, 4),  OBJ(78, 5),  OBJ(78, 6),  OBJ(78, 7),
-      OBJ(78, 8),  OBJ(78, 9),  OBJ(78, 10), OBJ(78, 11), OBJ(78, 12), OBJ(78, 13), OBJ(78, 14), OBJ(78, 15),
-      OBJ(78, 16), OBJ(78, 17), OBJ(78, 18), OBJ(78, 19), OBJ(78, 20)}},                       /* SQUIRREL */
-    {7, {OBJ(62, 0), OBJ(62, 1), OBJ(62, 2), OBJ(62, 3), OBJ(62, 4), OBJ(62, 5), OBJ(62, 3)}}, /* ROMSNOW */
+     {AT(53, 0, -32, 3), AT(53, 1, -32, 5), AT(53, 2, -32, 5), AT(53, 3, -32, 5), AT(53, 4, -32, 5),
+      AT(53, 5, -32, 5), AT(53, 6, -32, 5), AT(53, 7, -32, 5)}},                       /* CAVALIER */
+    {4, {AT(52, 0, 0, -16), AT(52, 1, 0, -16), AT(52, 2, 0, -16), AT(52, 3, 0, -16)}}, /* CHAR */
+    {3, {OBJ(43, 4), OBJ(43, 3), OBJ(43, 0)}},                                         /* SPECTATE */
+    {21, {OBJ(78, 0),  OBJ(78, 1),        OBJ(78, 9),  OBJ(78, 2),  OBJ(78, 3),  OBJ(78, 10),
+          OBJ(78, 4),  AT(78, 11, 0, -1), OBJ(78, 12), OBJ(78, 13), OBJ(78, 14), OBJ(78, 5),
+          OBJ(78, 6),  OBJ(78, 15),       OBJ(78, 7),  OBJ(78, 16), OBJ(78, 8),  OBJ(78, 17),
+          OBJ(78, 18), OBJ(78, 19),       BLANK}},                                             /* SQUIRREL */
+    {7, {OBJ(62, 1), OBJ(62, 0), OBJ(62, 2), OBJ(62, 3), OBJ(62, 4), OBJ(62, 0), OBJ(62, 3)}}, /* ROMSNOW */
     {13,
-     {OBJ(54, 0), OBJ(54, 1), OBJ(54, 2), OBJ(54, 3), OBJ(54, 4), OBJ(54, 5), OBJ(54, 6), OBJ(54, 7),
-      OBJ(54, 8), OBJ(54, 9), OBJ(54, 10), OBJ(54, 11), OBJ(54, 12)}}, /* ROMTENT */
-    {3, {OBJ(20, 0), OBJ(20, 0), OBJ(20, 2)}},                         /* PILLUM */
-    {5, {OBJ(19, 0), OBJ(19, 1), OBJ(19, 2), OBJ(19, 3), OBJ(19, 4)}}, /* BRANCH */
-    {3, {OBJ(19, 0), OBJ(19, 0), OBJ(19, 2)}},                         /* ROMLAC */
+     {AT(23, 0, 0, -19), AT(23, 1, 0, -19), AT(23, 2, 0, -19), AT(23, 3, 0, -19), AT(23, 4, 0, -19),
+      AT(23, 5, 0, -19), AT(23, 6, 0, -19), AT(23, 7, 0, -19), AT(23, 8, 0, -19), AT(23, 9, 0, -19),
+      AT(23, 10, 0, -19), AT(23, 11, 0, -19), BLANK}},                                /* ROMTENT */
+    {3, {AT(21, 1, 0, -6), OBJ(20, 0), AT(21, 0, 0, -6)}},                            /* PILLUM */
+    {5, {OBJ(59, 0), AT(59, 1, 0, -23), AT(59, 3, 0, -16), AT(59, 4, 0, -6), BLANK}}, /* BRANCH */
+    {3, {OBJ(19, 0), OBJ(19, 1), BLANK}},                                             /* ROMLAC */
     {12,
-     {OBJ(115, 0), OBJ(115, 1), OBJ(115, 2), OBJ(115, 3), OBJ(115, 4), OBJ(115, 5), OBJ(115, 6), OBJ(115, 7),
-      OBJ(115, 8), OBJ(115, 9), OBJ(115, 10), OBJ(115, 11)}}, /* EAGLE1 */
+     {AT(115, 0, 0, -2), AT(115, 1, 0, -5), AT(115, 2, 0, -14), AT(115, 3, 0, -17), AT(115, 4, 0, -8),
+      AT(115, 6, 0, -11), OBJ(116, 3), OBJ(116, 4), OBJ(116, 0), OBJ(116, 1), OBJ(116, 2),
+      BLANK}}, /* EAGLE1 */
     {12,
-     {OBJ(50, 0), OBJ(50, 1), OBJ(50, 2), OBJ(50, 3), OBJ(50, 9), OBJ(50, 5), OBJ(50, 6), OBJ(50, 7),
-      OBJ(50, 16), OBJ(50, 10), OBJ(50, 10), OBJ(50, 11)}}, /* PIRATEP */
+     {OBJ(50, 1), OBJ(50, 3), OBJ(50, 4), OBJ(50, 5), OBJ(50, 6), OBJ(50, 7), OBJ(50, 8), OBJ(50, 2),
+      OBJ(50, 9), OBJ(50, 10), OBJ(50, 11), OBJ(50, 12)}}, /* PIRATEP */
     {16,
-     {OBJ(33, 0), OBJ(33, 1), OBJ(33, 2), OBJ(33, 3), OBJ(33, 4), OBJ(33, 5), OBJ(33, 6), OBJ(33, 7),
-      OBJ(33, 8), OBJ(33, 9), OBJ(33, 10), OBJ(33, 11), OBJ(33, 12), OBJ(33, 13), OBJ(33, 14),
-      OBJ(33, 15)}}, /* FISHMAN */
+     {AT(66, 12, 0, -16), AT(66, 13, 0, -16), AT(66, 1, 0, -16), AT(66, 0, 0, -16), AT(66, 3, 0, -16),
+      AT(66, 2, 0, -16), AT(66, 4, 0, -16), AT(66, 5, 0, -16), AT(66, 6, 0, -16), AT(66, 6, 0, -16),
+      AT(66, 8, 0, -16), AT(66, 9, 0, -16), AT(66, 10, 0, -16), AT(66, 11, 0, -16), AT(67, 0, 0, -4),
+      AT(67, 1, 0, -4)}}, /* FISHMAN */
     {9,
-     {OBJ(37, 0), OBJ(37, 1), OBJ(37, 2), OBJ(37, 3), OBJ(37, 4), OBJ(37, 5), OBJ(38, 0),
-      OBJ(38, 1), OBJ(38, 2)}}, /* SEAGULL */
-    {21,
-     {OBJ(31, 0),  OBJ(31, 1),  OBJ(31, 2),  OBJ(31, 3),  OBJ(31, 4),  OBJ(31, 5),  OBJ(31, 6),
-      OBJ(31, 7),  OBJ(31, 8),  OBJ(31, 9),  OBJ(31, 10), OBJ(31, 11), OBJ(31, 12), OBJ(31, 13),
-      OBJ(31, 14), OBJ(31, 15), OBJ(31, 16), OBJ(31, 17), OBJ(31, 18), OBJ(31, 19), OBJ(31, 20)}}, /* JUG */
-    {6, {OBJ(117, 0), OBJ(117, 1), OBJ(117, 2), OBJ(117, 3), OBJ(117, 4), OBJ(117, 5)}}, /* BEE */
+     {AT(37, 0, 0, -7), AT(37, 1, 0, -7), AT(37, 2, 0, -7), AT(37, 3, 0, -7), AT(37, 4, 0, -7),
+      AT(37, 5, 0, -7), OBJ(38, 0), OBJ(38, 1), OBJ(38, 2)}}, /* SEAGULL */
+    {21, {AT(83, 0, -9, 0), AT(83, 1, -9, 0), AT(83, 5, -9, 0), AT(83, 6, -9, 0), AT(83, 2, -9, 0),
+          AT(83, 2, -9, 0), AT(83, 6, -9, 0), AT(83, 3, -9, 0), AT(83, 4, -9, 0), OBJ(84, 0),
+          OBJ(84, 1),       OBJ(84, 2),       OBJ(84, 9),       OBJ(84, 7),       OBJ(84, 1),
+          OBJ(84, 9),       OBJ(84, 8),       AT(84, 3, 0, -9), OBJ(84, 4),       AT(84, 5, 0, -3),
+          AT(84, 6, 0, -1)}}, /* JUG */
+    {6,
+     {AT(117, 0, 0, -8), AT(117, 1, 0, -8), AT(117, 2, 0, -8), AT(117, 3, 0, -8), AT(117, 4, 0, -8),
+      AT(117, 5, 0, -8)}},                                                               /* BEE */
     {6, {OBJ(114, 1), OBJ(114, 2), OBJ(114, 3), OBJ(114, 4), OBJ(114, 0), OBJ(114, 5)}}, /* GUARD */
     {11,
-     {OBJ(112, 0), OBJ(112, 1), OBJ(112, 2), OBJ(112, 3), OBJ(112, 4), OBJ(112, 5), OBJ(112, 6), OBJ(112, 7),
-      OBJ(112, 8), OBJ(112, 9), OBJ(112, 10)}}, /* RUNROMAN */
+     {OBJ(85, 0), OBJ(85, 1), OBJ(85, 2), OBJ(85, 3), OBJ(85, 4), OBJ(85, 5), OBJ(85, 6), BLANK, OBJ(85, 8),
+      OBJ(85, 8), OBJ(85, 7)}}, /* RUNROMAN */
     {11,
-     {OBJ(113, 0), OBJ(113, 1), OBJ(113, 2), OBJ(113, 3), OBJ(113, 4), OBJ(113, 5), OBJ(113, 6), OBJ(113, 7),
-      OBJ(113, 8), OBJ(113, 9), OBJ(113, 10)}}, /* RUNGREEK */
+     {OBJ(87, 0), OBJ(87, 1), OBJ(87, 2), OBJ(87, 3), OBJ(87, 4), OBJ(87, 5), OBJ(87, 6), BLANK, OBJ(87, 8),
+      OBJ(87, 8), OBJ(87, 7)}}, /* RUNGREEK */
     {8,
-     {OBJ(114, 0), OBJ(114, 1), OBJ(114, 2), OBJ(114, 3), OBJ(114, 4), OBJ(114, 5), OBJ(114, 6),
-      OBJ(114, 7)}},                                                               /* NORMJAV */
-    {6, {OBJ(8, 2), OBJ(8, 1), OBJ(8, 0), OBJ(8, 3), OBJ(15, 6), OBJ(15, 3)}}, /* ROMANS4 */
+     {AT(91, 0, 0, -3), AT(91, 3, 12, -8), AT(91, 4, 14, -14), AT(91, 6, 25, -2), AT(91, 1, -17, -10),
+      AT(91, 2, -14, -14), AT(91, 6, 18, -1), AT(91, 7, 18, -1)}}, /* NORMJAV */
+    {6,
+     {AT(8, 2, 0, 11), AT(8, 1, 0, 11), AT(8, 0, 0, 11), AT(8, 3, 0, 11), OBJ(15, 6),
+      OBJ(15, 3)}}, /* ROMANS4 */
     {19,
-     {OBJ(28, 0), OBJ(27, 1), OBJ(27, 2), OBJ(27, 3), OBJ(27, 4), OBJ(27, 5), OBJ(27, 6), OBJ(28, 0),
-      OBJ(27, 8), OBJ(27, 9), OBJ(27, 10), OBJ(27, 11), OBJ(28, 0), OBJ(26, 0), OBJ(26, 1), OBJ(26, 2),
-      OBJ(27, 16), OBJ(27, 17), OBJ(27, 18)}}, /* PLATFORM */
+     {AT(27, 0, 0, 2), OBJ(27, 1), AT(27, 2, 0, -8), AT(27, 3, 0, -15), AT(27, 4, 0, -16), AT(27, 5, 0, -2),
+      AT(27, 6, 0, -1), AT(29, 0, 0, 1), AT(29, 1, 0, -5), AT(29, 2, 0, -15), AT(29, 3, 0, -22),
+      AT(29, 4, 0, -24), OBJ(28, 0), OBJ(26, 0), OBJ(26, 1), OBJ(26, 2), BLANK, AT(27, 0, 0, -28),
+      AT(28, 0, 0, -30)}},                     /* PLATFORM */
     {3, {OBJ(32, 0), OBJ(32, 1), OBJ(32, 2)}}, /* BALANCE */
     {13,
      {OBJ(103, 0), OBJ(103, 1), OBJ(103, 2), OBJ(103, 11), OBJ(103, 3), OBJ(103, 4), OBJ(103, 10),
       OBJ(103, 5), OBJ(103, 6), OBJ(103, 7), OBJ(103, 12), OBJ(103, 8), OBJ(103, 9)}}, /* DOG */
     {17,
-     {OBJ(113, 0), OBJ(113, 1), OBJ(113, 2), OBJ(113, 3), OBJ(113, 4), OBJ(113, 5), OBJ(113, 6), OBJ(113, 7),
-      OBJ(113, 0), OBJ(113, 0), OBJ(113, 1), OBJ(113, 2), OBJ(113, 3), OBJ(113, 4), OBJ(113, 5), OBJ(83, 0),
-      OBJ(113, 16)}}, /* BOY */
+     {OBJ(112, 0), OBJ(112, 1), OBJ(112, 2), OBJ(112, 3), OBJ(112, 4), OBJ(112, 5), OBJ(112, 6), OBJ(112, 7),
+      OBJ(112, 8), OBJ(113, 0), OBJ(113, 1), OBJ(113, 2), OBJ(113, 3), OBJ(113, 4), OBJ(113, 5), OBJ(108, 0),
+      OBJ(106, 0)}}, /* BOY */
     {8,
      {OBJ(104, 0), OBJ(104, 1), OBJ(104, 6), OBJ(104, 7), OBJ(104, 10), OBJ(104, 2), OBJ(104, 3),
       OBJ(104, 4)}}, /* ROMEGYPT */
@@ -407,49 +447,58 @@ static const ObjectSet objects[] = {
           OBJ(105, 5),  OBJ(105, 15), OBJ(105, 16), OBJ(105, 17), OBJ(105, 18), OBJ(105, 19), OBJ(105, 20),
           OBJ(105, 21), OBJ(105, 22), OBJ(105, 23), OBJ(108, 0),  OBJ(105, 25)}}, /* SCULPTER */
     {11,
-     {OBJ(68, 5), OBJ(68, 6), OBJ(68, 0), OBJ(68, 1), OBJ(68, 7), OBJ(68, 8), OBJ(68, 2), OBJ(68, 9),
-      OBJ(68, 3), OBJ(68, 4), OBJ(68, 10)}},                                                   /* TONTO */
-    {7, {OBJ(70, 5), OBJ(70, 6), OBJ(70, 0), OBJ(70, 1), OBJ(70, 1), OBJ(70, 1), OBJ(70, 1)}}, /* BARRELP */
+     {AT(68, 5, 0, -1), AT(68, 6, 0, -1), AT(68, 0, 0, -1), AT(68, 1, 0, -1), AT(68, 7, 0, -1),
+      AT(68, 8, 0, -1), AT(68, 2, 0, -1), AT(68, 9, 0, -1), AT(68, 3, 0, -1), AT(68, 4, 0, -1),
+      AT(68, 10, 0, -1)}},                                                                     /* TONTO */
+    {7, {OBJ(70, 5), OBJ(70, 6), OBJ(70, 0), OBJ(70, 1), OBJ(70, 2), OBJ(70, 3), OBJ(70, 4)}}, /* BARRELP */
     {15,
-     {OBJ(107, 0), OBJ(107, 1), OBJ(107, 2), OBJ(107, 3), OBJ(107, 4), OBJ(107, 5), OBJ(107, 6), OBJ(107, 7),
-      OBJ(107, 8), OBJ(107, 9), OBJ(107, 10), OBJ(107, 11), OBJ(107, 13), OBJ(107, 13),
-      OBJ(107, 14)}},                                                                    /* TOURNEV */
-    {6, {OBJ(107, 3), OBJ(107, 3), OBJ(107, 3), OBJ(107, 3), OBJ(107, 3), OBJ(107, 3)}}, /* BLOCKSLI */
+     {AT(118, 0, -11, 0), AT(118, 2, -8, 0), AT(118, 4, -15, 0), AT(118, 4, -15, 0), AT(118, 5, -11, 0),
+      AT(118, 6, -11, 0), AT(118, 7, 8, 0), AT(118, 8, 8, 0), AT(118, 9, 8, 0), AT(107, 4, 17, -6),
+      AT(107, 5, 17, -7), AT(107, 6, 17, -7), AT(107, 4, -2, -6), AT(107, 7, -16, -10),
+      AT(107, 8, -21, 0)}}, /* TOURNEV */
+    {6,
+     {AT(107, 2, 0, -9), AT(107, 2, 0, -9), AT(107, 2, 0, -9), AT(107, 1, 0, -6), AT(107, 1, 0, -6),
+      AT(107, 0, 0, -1)}}, /* BLOCKSLI */
     {12,
-     {OBJ(36, 0), OBJ(36, 1), OBJ(36, 2), OBJ(36, 3), OBJ(36, 4), OBJ(36, 5), OBJ(36, 6), OBJ(36, 7),
-      OBJ(36, 8), OBJ(36, 9), OBJ(36, 10), OBJ(36, 11)}}, /* BIGSPLSH */
-    {1, {OBJ(51, 0)}},                                    /* BOATWOOD */
+     {AT(36, 0, 0, -3), AT(36, 1, 0, -16), AT(36, 2, 0, -20), AT(36, 3, 0, -19), AT(36, 4, 0, -13),
+      AT(127, 1, 0, -47), AT(127, 2, 0, -3), AT(36, 0, 0, -19), AT(36, 2, 0, -33), AT(36, 3, 0, -35),
+      AT(36, 4, 0, -36), AT(127, 1, 0, -47)}}, /* BIGSPLSH */
+    {1, {OBJ(51, 0)}},                         /* BOATWOOD */
     {14,
-     {OBJ(61, 0), OBJ(61, 1), OBJ(61, 2), OBJ(61, 3), OBJ(61, 4), OBJ(61, 5), OBJ(61, 6), OBJ(61, 7),
-      OBJ(61, 8), OBJ(61, 9), OBJ(61, 10), OBJ(61, 11), OBJ(61, 12), OBJ(61, 13)}},            /* OLDWOMAN */
+     {AT(60, 0, 0, -27), AT(60, 1, 0, -27), AT(60, 2, 0, -27), AT(60, 4, 0, -27), AT(60, 5, 0, -27),
+      AT(60, 6, 0, -27), AT(60, 7, 0, -27), AT(60, 9, 0, -27), AT(60, 5, 0, -27), AT(61, 0, 0, -2),
+      AT(61, 1, 0, -2), AT(61, 2, 0, -2), AT(61, 3, 0, -2), AT(61, 4, 0, -2)}},                /* OLDWOMAN */
     {7, {OBJ(33, 0), OBJ(33, 1), OBJ(33, 3), OBJ(33, 4), OBJ(33, 5), OBJ(33, 2), OBJ(33, 6)}}, /* PIRATE */
     {16,
-     {OBJ(1, 0), OBJ(1, 1), OBJ(1, 2), OBJ(1, 3), OBJ(63, 0), OBJ(63, 1), OBJ(63, 2), OBJ(63, 3), OBJ(1, 0),
-      OBJ(1, 1), OBJ(1, 2), OBJ(1, 3), OBJ(17, 3), OBJ(17, 1), OBJ(17, 1), OBJ(17, 3)}}, /* ROCKS */
+     {OBJ(1, 0), OBJ(1, 1), OBJ(1, 2), OBJ(1, 3), OBJ(63, 0), OBJ(63, 1), OBJ(63, 2), OBJ(63, 3), OBJ(34, 0),
+      OBJ(34, 1), OBJ(34, 2), OBJ(34, 3), OBJ(17, 0), OBJ(17, 2), OBJ(17, 1), OBJ(17, 3)}}, /* ROCKS */
     {10,
-     {OBJ(76, 0), OBJ(76, 1), OBJ(76, 2), OBJ(76, 3), OBJ(76, 4), OBJ(76, 5), OBJ(76, 6), OBJ(76, 7),
-      OBJ(76, 8), OBJ(76, 9)}}, /* LAMPS */
+     {OBJ(76, 9), OBJ(76, 8), OBJ(76, 5), OBJ(76, 7), OBJ(76, 1), OBJ(76, 2), OBJ(76, 0), OBJ(76, 3),
+      OBJ(76, 4), AT(77, 0, 0, -4)}}, /* LAMPS */
     {12,
-     {OBJ(119, 0), OBJ(119, 1), OBJ(119, 21), OBJ(119, 21), OBJ(119, 21), OBJ(119, 21), OBJ(119, 20),
-      OBJ(119, 16), OBJ(119, 21), OBJ(119, 9), OBJ(119, 10), OBJ(119, 11)}},                    /* CATAROMA */
-    {2, {OBJ(119, 0), OBJ(119, 26)}},                                                           /* CATAROMB */
-    {4, {OBJ(119, 0), OBJ(119, 1), OBJ(119, 2), OBJ(119, 3)}},                                  /* CATAPALA */
-    {7, {OBJ(31, 0), OBJ(31, 2), OBJ(144, 0), OBJ(31, 1), OBJ(31, 4), OBJ(31, 5), OBJ(31, 6)}}, /* SACK */
+     {OBJ(119, 0), OBJ(119, 1), OBJ(119, 2), OBJ(119, 3), OBJ(119, 4), OBJ(119, 5), OBJ(119, 6), OBJ(119, 7),
+      OBJ(119, 2), OBJ(119, 8), OBJ(119, 9), OBJ(119, 8)}},                  /* CATAROMA */
+    {2, {OBJ(119, 11), OBJ(119, 12)}},                                       /* CATAROMB */
+    {4, {AT(2, 2, 19, -58), BLANK, AT(2, 1, -12, -58), AT(2, 0, -60, -58)}}, /* CATAPALA */
+    {7,
+     {AT(31, 0, 0, -1), AT(31, 2, 0, -1), AT(31, 1, 0, -1), AT(31, 1, 0, -1), AT(31, 3, 0, -1),
+      AT(31, 4, 0, -1), AT(31, 5, 0, -1)}}, /* SACK */
     {19,
      {OBJ(109, 0), OBJ(109, 1), OBJ(109, 2), OBJ(109, 3), OBJ(109, 4), OBJ(109, 5), OBJ(110, 1), OBJ(110, 2),
       OBJ(110, 3), OBJ(110, 4), OBJ(110, 5), OBJ(110, 5), OBJ(110, 5), OBJ(110, 6), OBJ(110, 7), OBJ(110, 8),
       OBJ(110, 9), OBJ(110, 10), OBJ(110, 0)}},                                          /* SCULPT2 */
     {4, {OBJ(100, 0), OBJ(100, 1), OBJ(100, 2), OBJ(100, 3)}},                           /* OBSTACL */
-    {4, {OBJ(96, 0), OBJ(96, 1), OBJ(96, 2), OBJ(96, 3)}},                               /* ARBITRE */
+    {4, {AT(89, 0, 0, -25), AT(89, 1, 0, -25), AT(89, 2, 0, -25), AT(89, 3, 0, -25)}},   /* ARBITRE */
     {6, {OBJ(102, 0), OBJ(102, 1), OBJ(102, 2), OBJ(102, 3), OBJ(102, 4), OBJ(102, 5)}}, /* ASSOME */
     {16,
-     {OBJ(93, 0), OBJ(93, 1), OBJ(93, 2), OBJ(93, 3), OBJ(93, 4), OBJ(93, 5), OBJ(93, 6), OBJ(93, 7),
-      OBJ(93, 8), OBJ(93, 9), OBJ(93, 10), OBJ(93, 11), OBJ(93, 12), OBJ(93, 13), OBJ(93, 14),
-      OBJ(93, 15)}},    /* ANGLE */
-    {1, {OBJ(118, 0)}}, /* HAIE */
-    {1, {OBJ(93, 0)}},  /* KICK */
+     {AT(94, 0, 0, -8), AT(94, 1, 0, -8), AT(94, 2, 0, -8), AT(94, 3, 0, -8), AT(94, 4, 0, -8),
+      AT(94, 5, 0, -8), AT(94, 6, 0, -8), AT(94, 7, 0, -8), AT(94, 8, 0, -8), AT(94, 9, 0, -8),
+      AT(94, 10, 0, -8), AT(94, 11, 0, -8), AT(94, 12, 0, -8), AT(94, 13, 0, -8), AT(94, 14, 0, -8),
+      AT(94, 15, 0, -8)}},   /* ANGLE */
+    {1, {AT(90, 0, 0, -9)}}, /* HAIE */
+    {1, {OBJ(93, 0)}},       /* KICK */
     {8,
-     {OBJ(98, 0), OBJ(98, 1), OBJ(98, 2), OBJ(98, 3), OBJ(96, 2), OBJ(96, 2), OBJ(96, 0),
+     {AT(98, 0, 0, -1), AT(98, 1, 0, -1), OBJ(97, 0), OBJ(97, 1), OBJ(96, 2), OBJ(96, 2), OBJ(96, 0),
       OBJ(96, 0)}},                /* PODIUMX */
     {2, {OBJ(92, 0), OBJ(92, 1)}}, /* READYGOX */
     {24, {OBJ(44, 0),  OBJ(44, 1),  OBJ(44, 2),  OBJ(44, 3),  OBJ(44, 4),  OBJ(44, 5),
@@ -457,48 +506,59 @@ static const ObjectSet objects[] = {
           OBJ(44, 12), OBJ(44, 13), OBJ(44, 14), OBJ(44, 15), OBJ(44, 16), OBJ(44, 17),
           OBJ(44, 18), OBJ(44, 19), OBJ(44, 20), OBJ(44, 21), OBJ(44, 22), OBJ(44, 23)}}, /* RUGINFOX */
     {1, {OBJ(79, 0)}},                                                                    /* BARREL */
-    {4, {OBJ(99, 0), OBJ(99, 5), OBJ(99, 4), OBJ(99, 7)}},                                /* BULL1 */
+    {4, {OBJ(99, 0), OBJ(99, 1), OBJ(99, 2), OBJ(99, 3)}},                                /* BULL1 */
     {4, {OBJ(99, 4), OBJ(99, 5), OBJ(99, 6), OBJ(99, 7)}},                                /* BULL2 */
-    {4, {OBJ(99, 11), OBJ(99, 11), OBJ(99, 2), OBJ(99, 3)}},                              /* BULL3 */
-    {1, {OBJ(99, 0)}},                                                                    /* BULL4 */
+    {4, {OBJ(99, 11), OBJ(99, 12), OBJ(99, 8), OBJ(99, 23)}},                             /* BULL3 */
+    {1, {OBJ(99, 9)}},                                                                    /* BULL4 */
     {11,
-     {OBJ(40, 0), OBJ(42, 2), OBJ(40, 2), OBJ(40, 3), OBJ(40, 4), OBJ(42, 2), OBJ(40, 6), OBJ(40, 7),
-      OBJ(40, 8), OBJ(40, 9), OBJ(40, 10)}},                /* RUGBY1 */
-    {4, {OBJ(41, 0), OBJ(40, 11), OBJ(41, 2), OBJ(41, 3)}}, /* RUGBY2 */
-    {4, {OBJ(98, 0), OBJ(98, 1), OBJ(98, 2), OBJ(98, 3)}},  /* EQUIPE */
+     {OBJ(40, 0), OBJ(40, 1), OBJ(40, 2), OBJ(40, 3), OBJ(40, 4), OBJ(40, 5), OBJ(40, 6), OBJ(40, 2),
+      OBJ(40, 7), AT(40, 8, 0, -15), AT(40, 9, 0, -11)}},                      /* RUGBY1 */
+    {4, {AT(40, 10, 0, -6), OBJ(40, 11), AT(41, 0, 0, -4), AT(41, 1, 0, -4)}}, /* RUGBY2 */
+    {4, {OBJ(42, 0), OBJ(42, 1), OBJ(42, 2), OBJ(42, 3)}},                     /* EQUIPE */
     {8,
-     {OBJ(112, 0), OBJ(112, 1), OBJ(112, 2), OBJ(112, 3), OBJ(112, 4), OBJ(112, 5), OBJ(112, 6),
-      OBJ(112, 7)}}, /* ROMJAV1 */
+     {OBJ(86, 1), OBJ(86, 2), OBJ(86, 3), OBJ(86, 4), OBJ(86, 5), OBJ(86, 6), OBJ(86, 2),
+      OBJ(86, 1)}}, /* ROMJAV1 */
     {8,
-     {OBJ(113, 0), OBJ(113, 1), OBJ(113, 2), OBJ(113, 3), OBJ(113, 4), OBJ(113, 5), OBJ(113, 6),
-      OBJ(113, 7)}},                                                               /* GRECJAV1 */
-    {4, {OBJ(112, 0), OBJ(112, 1), OBJ(112, 2), OBJ(112, 3)}},                     /* ROMJAV2 */
-    {4, {OBJ(113, 0), OBJ(113, 1), OBJ(113, 2), OBJ(113, 3)}},                     /* GRECJAV2 */
-    {6, {OBJ(47, 0), OBJ(47, 1), OBJ(47, 2), OBJ(47, 3), OBJ(81, 0), OBJ(81, 0)}}, /* RUGTOW1 */
-    {4, {OBJ(127, 2), OBJ(127, 0), OBJ(127, 1), UINT16_MAX}}, /* EFFECT */
-    {3, {OBJ(45, 4), OBJ(45, 4), OBJ(45, 2)}},                                     /* LONDWALL */
+     {OBJ(88, 1), OBJ(88, 2), OBJ(88, 3), OBJ(88, 4), OBJ(88, 5), OBJ(88, 6), OBJ(88, 2),
+      OBJ(88, 1)}},                                                                      /* GRECJAV1 */
+    {4, {OBJ(86, 9), OBJ(86, 7), OBJ(86, 8), OBJ(85, 8)}},                               /* ROMJAV2 */
+    {4, {OBJ(88, 9), OBJ(88, 7), OBJ(88, 8), OBJ(87, 8)}},                               /* GRECJAV2 */
+    {6, {OBJ(47, 0), AT(47, 1, 0, -3), OBJ(47, 2), OBJ(47, 3), OBJ(81, 0), OBJ(81, 0)}}, /* RUGTOW1 */
+    {4, {OBJ(127, 2), OBJ(127, 0), OBJ(127, 1), BLANK}},                                 /* EFFECT */
+    {3, {OBJ(45, 4), OBJ(45, 4), OBJ(45, 2)}},                                           /* LONDWALL */
 };
+#undef BLANK
 #undef OBJ
+#undef AT
 
 bool rom_object_bank(SprBank *b, const u8 *rom, int slot) {
     if (slot < 50 || slot > 142) return false;
     const ObjectSet *set = objects + (slot - 50);
     if (!set->count) return false;
-    /* Leave room on either side of the anchor for extended spears and whips. */
-    int width = slot == 52 ? 112 : slot >= 57 && slot <= 60 ? 224 : 96;
-    indexed_bank(b, set->count, width, 80);
+    int width = 96, height = 80;
+    if (slot == 52 || (slot >= 136 && slot <= 139)) width = 112;
+    if ((slot >= 57 && slot <= 60) || slot == 78) width = 224;
+    if (slot == 77 || (slot >= 129 && slot <= 132)) width = 144;
+    if (slot == 127) width = 128;
+    if (slot == 132) height = 96;
+    if (slot == 116) { /* catapult arm, including the vertical position */
+        width = 176;
+        height = 152;
+    }
+    indexed_bank(b, set->count, width, height);
     int last = -1;
     ObjectSource src = {0};
     u8 map[16] = {0};
     for (int i = 0; i < set->count; i++) {
-        int bank = set->pose[i] >> 8, frame = set->pose[i] & 255;
-        if (set->pose[i] == UINT16_MAX) continue;
+        ObjectPose pose = set->pose[i];
+        int bank = pose.bank, frame = pose.frame;
+        if (bank == UINT8_MAX) continue;
         if (bank != last) {
             object_free(&src);
             last = -1;
             const u8 *ref = rom + 0x9511 + bank * 16;
             size_t pal = object_ptr(ref + 8) + 2;
-            if (pal > CARTRIDGE_SIZE - 32 || !object_load(&src, rom, ref)) continue;
+            if (pal > CARTRIDGE_SIZE - 32 || !object_load(&src, rom, ref)) goto fail;
             /* The soldiers' legs and bodies use the same in-game palette. */
             if (bank >= 5 && bank <= 15) pal = palettes[2];
             object_colors(map, rom, pal);
@@ -507,20 +567,19 @@ bool rom_object_bank(SprBank *b, const u8 *rom, int slot) {
         if (bank == 142) {
             /* The coin has one layout. Every eight PAL frames the cartridge
              * replaces its single 8x8 tile in VRAM with the next face. */
-            if (src.frames.size < 7 || frame >= 5) continue;
+            if (src.frames.size < 7 || frame >= 5) goto fail;
             size_t tile = rd16le(src.frames.data + 5);
-            if (tile + 32 > src.frames.size) continue;
+            if (tile + 32 > src.frames.size) goto fail;
             memcpy(src.frames.data + tile, rom + 0x1795c3 + frame * 32, 32);
             frame = 0;
         }
-        /* The shared draw list places Roman torsos 10 px above the feet.
-         * Cartridge layouts already include that displacement and sit one
-         * pixel lower than the leg anchor. Keep full-body poses separate. */
-        int shiftY = 0;
-        if (bank >= 5 && bank <= 8) shiftY = 11;
-        if (bank == 9 && frame == 1) shiftY = 8;
-        object_render(b->data + b->frames[i].offset, width, 80, shiftY, &src, frame % src.frames.data[0], map);
+        if (!object_render(b->data + b->frames[i].offset, width, height, pose.x, pose.y, &src, frame, map))
+            goto fail;
     }
     object_free(&src);
     return true;
+fail:
+    object_free(&src);
+    spr_free(b);
+    return false;
 }

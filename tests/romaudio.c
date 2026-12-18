@@ -36,6 +36,21 @@ int main(int argc, char **argv) {
     }
     rom_audio_free(r);
 
+    /* The athletics events use the same PAL score. The scoreboard
+     * preceding them has a separate song in that same bank. */
+    for (int level = 25; level <= 27; level++) {
+        r = rom_audio_new(a.rom);
+        CHECK(r);
+        rom_audio_select(r, PLAY, level);
+        rom_audio_render(r, pcm, 2 * MIX_RATE, 1, 0);
+        if (level == 25) memcpy(other, pcm, sizeof other);
+        else CHECK(!memcmp(other, pcm, sizeof pcm));
+        rom_audio_select(r, PLAY, 12);
+        rom_audio_render(r, pcm, 2 * MIX_RATE, 1, 0);
+        CHECK(memcmp(other, pcm, sizeof pcm));
+        rom_audio_free(r);
+    }
+
     /* A repeated per-frame song request must not restart playback. */
     RomAudio *reference = rom_audio_new(a.rom);
     r = rom_audio_new(a.rom);
@@ -64,12 +79,15 @@ int main(int argc, char **argv) {
     audio_pause(audio, true);
     const int fx[] = {FX_MENU, FX_NAVIGATE, FX_COIN, FX_STAR, FX_LIFE, FX_FALL, FX_HIT,
                       FX_HURT_A, FX_HURT_O, FX_LAND, FX_SWING, FX_SKID, FX_SAFE, FX_BIRD,
-                      FX_THROW, FX_BULL, FX_BONUS, FX_JUMP_A, FX_JUMP_O};
+                      FX_THROW, FX_BULL, FX_BONUS, FX_JUMP_A, FX_JUMP_O, FX_PUNCH,
+                      FX_CHARGED_PUNCH, FX_START, FX_CHEER, FX_SPLASH, FX_FISH, FX_BEES,
+                      FX_DOG, FX_ROLL, FX_BOUNCE, FX_CHISEL, FX_PUSH, FX_WHIP};
     for (size_t i = 0; i < SDL_arraysize(fx); i++) {
         audio_trigger(audio, SOUND(fx[i]));
         audio_mix(audio, &prefs, pcm, 2 * MIX_RATE);
         CHECK(peak() > .001f);
-        if (fx[i] == FX_JUMP_A) memcpy(other, pcm, sizeof other);
+        if (fx[i] == FX_LAND || fx[i] == FX_JUMP_A) memcpy(other, pcm, sizeof other);
+        if (fx[i] == FX_SKID) CHECK(memcmp(other, pcm, sizeof pcm));
         if (fx[i] == FX_JUMP_O) CHECK(memcmp(other, pcm, sizeof pcm));
     }
     /* The language confirm uses the bark, while the D-pad and generic
@@ -100,6 +118,7 @@ int main(int argc, char **argv) {
     audio_close(audio);
     assets_close(&a);
     SDL_Quit();
-    puts("ROM audio passed for 5 screens, 44 stage selections and 20 effect triggers");
+    printf("ROM audio passed for 5 screens, 44 stage selections and %zu effect triggers\n",
+           SDL_arraysize(fx) + 1);
     return 0;
 }

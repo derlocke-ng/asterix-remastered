@@ -154,7 +154,8 @@ void rom_audio_select(RomAudio *a, Screen screen, int level) {
     case PLAY:
         desc = cartridge_score(a->rom, level);
         /* The first entry in both sports banks is silence. */
-        if (desc == 0x93b7) song = level == 27 ? 3 : 2;
+        /* PAL uses song 2 for the stadium and 3 for all three events. */
+        if (desc == 0x93b7) song = level == 12 ? 2 : 3;
         if (desc == 0x9427) song = 3;
         break;
     case ROM_CHASE:
@@ -324,19 +325,25 @@ static void music_tick(RomAudio *a) {
  * effect numbers, not indexes into the PC sample files. */
 void rom_audio_trigger(RomAudio *a, uint64_t sounds) {
     static const u8 cues[] = {
-        [FX_MENU] = 0x3b, [FX_BULL] = 0x1e, [FX_BIRD] = 0x29, [FX_COIN] = 0x14,
-        [FX_JUMP_A] = 0x24, [FX_SKID] = 0x32, [FX_THROW] = 0x2d, [FX_HURT_A] = 0x0c,
-        [FX_FALL] = 0x13, [FX_BONUS] = 0x17, [FX_SAFE] = 0x2c, [FX_LIFE] = 0x11,
+        [FX_MENU] = 0x3b, [FX_BULL] = 0x1f, [FX_BIRD] = 0x2c, [FX_COIN] = 0x14,
+        [FX_JUMP_A] = 0x24, [FX_SKID] = 0x26, [FX_THROW] = 0x20, [FX_HURT_A] = 0x0c,
+        [FX_FALL] = 0x13, [FX_BONUS] = 0x17, [FX_SAFE] = 0x22, [FX_LIFE] = 0x11,
         [FX_STAR] = 0x10, [FX_JUMP_O] = 0x25, [FX_SWING] = 0x31, [FX_HIT] = 0x16,
         [FX_HURT_O] = 0x0d, [FX_LAND] = 0x32, [FX_NAVIGATE] = 0x3a,
-        [FX_BARK] = 0x0e
+        [FX_BARK] = 0x0e, [FX_PUNCH] = 0x23, [FX_CHARGED_PUNCH] = 0x22,
+        [FX_START] = 0x0b, [FX_CHEER] = 0x06, [FX_SPLASH] = 0x2e,
+        [FX_FISH] = 0x2f, [FX_BEES] = 0x2b, [FX_DOG] = 0x18, [FX_ROLL] = 0x29,
+        [FX_BOUNCE] = 0x30, [FX_CHISEL] = 0x37, [FX_PUSH] = 0x27, [FX_WHIP] = 0x1e
     };
     for (unsigned i = 0; i < sizeof cues && sounds; i++, sounds >>= 1) {
         if (!(sounds & 1) || !cues[i]) continue;
-        Voice *v = &a->fx[a->nextFx];
-        a->nextFx ^= 1;
-        *v = (Voice){.pos = rd16le(a->data + 0x13d9 + 2 * cues[i]), .length = 90,
-                     .left = 90, .right = 90};
+        /* The crowd is a pair of separately panned effects (06 and 07). */
+        for (int j = 0; j < (i == FX_CHEER ? 2 : 1); j++) {
+            Voice *v = &a->fx[a->nextFx];
+            a->nextFx ^= 1;
+            *v = (Voice){.pos = rd16le(a->data + 0x13d9 + 2 * (cues[i] + j)), .length = 90,
+                         .left = 90, .right = 90};
+        }
     }
 }
 

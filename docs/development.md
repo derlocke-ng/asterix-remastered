@@ -94,6 +94,18 @@ The PAL timer drops one displayed unit per 200 frames, about four seconds.
 DOS movement retains the PC clock. DOS differences are diagnostic.
 The extra captures show the potion and scoring sequence for visual inspection.
 
+To sample every stage with both heroes, run the same command with
+`SNES_SWEEP=1` in the environment. The reference tool restores the character
+selection screen, sets the European starting stage in Snes9x WRAM at `0x1183`
+and confirms the selection. It checks the active stage at `0x1097` after 300
+frames. The stadium opens on the sprint. The underground room can return to
+the garden during the sample.
+
+The sweep runs 1,251 PAL frames per selection and saves four PPM files per
+hero and stage for manual comparison. All 352 files together use about 58 MiB.
+Keep them outside the repository. This tests stage entry. It does not play
+each stage to the exit or automatically compare images or audio.
+
 `src/romintro.c` decodes the European release’s tile maps, palettes and text.
 The 60 Hz native screen clock drives the reconstructed forest chase and score
 counters. `game_level_ended` remains responsible for awarding points and lives.
@@ -106,6 +118,18 @@ tile in VRAM every eight PAL frames from five consecutive 32-byte tiles at
 `0x1795c3`. The native renderer derives this phase from level time so that
 rewind and newly spawned coins agree. The `rom_only` test checks all five
 faces and renders soldiers facing both ways through the gameplay draw list.
+
+`src/romsprites.c` maps each native object frame to a cartridge pose. Use
+`AT` for layouts that need an offset from the native draw point. A missing
+pose or a cropped opaque pixel fails the bank check. The tests inspect 763
+frames from 93 banks, including deliberate blank frames, and exercise the
+javelin handoff from the carried spear to the moving projectile.
+
+The PAL effect numbers in `src/romaudio.c` come from the cartridge sound
+driver. Sprint, hurdles and javelin select song 3 in the stadium bank.
+Animal calls use a fixed interval within the original range to avoid
+changing the gameplay random sequence. The native mixer approximates the
+hardware envelopes and the timing of individual effects.
 
 ## PC opening and music
 

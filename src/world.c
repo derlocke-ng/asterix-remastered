@@ -654,7 +654,24 @@ static void draw_player(World *w, Player *p) {
             if (x >= R[i][0] && x <= R[i][1]) list = 0;
     }
     if (lv == 0x19 || lv == 0x1a) list = 0;
-    draw_add_key(&w->draw, list, x, y, p->anim.frame, bank, key);
+    int frame = p->anim.frame;
+    if (w->ent->cartridge && lv == 27 && p->anim.bank == (p->character ? 181 : 31)) {
+        /* The PAL run-up poses have an empty hand. Draw the horizontal
+         * spear behind it until the throw spawns the projectile. Frames
+         * 8 and 9 are the stationary ready and aiming poses. */
+        static const int handY[2][8] = {{62, 61, 58, 59, 57, 57, 63, 63},
+                                        {34, 33, 35, 36, 34, 33, 35, 36}};
+        if (p->state == 6) {
+            frame = 9;
+            draw_add_key(&w->draw, list, x - (p->character ? 16 : 24), y - (p->character ? 27 : 55),
+                         1, 96, key - 1);
+        } else {
+            if (p->state == 0) frame = 8;
+            int dy = frame == 8 ? (p->character ? 32 : 60) : handY[p->character][frame & 7];
+            draw_add_key(&w->draw, list, x + (p->character ? 2 : -7), y - dy, 0, 96, key - 1);
+        }
+    }
+    draw_add_key(&w->draw, list, x, y, frame, bank, key);
 }
 
 /* FUN_00413cab: who is drawn at all */
