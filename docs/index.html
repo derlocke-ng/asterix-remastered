@@ -65,7 +65,7 @@
     <div class="wrap start">
       <div><div class="eyebrow">Downloads &amp; setup</div><h2>How to play</h2>
         <p>Pick your system to get the right build. The port reads your files locally. No original game data or emulator is included.</p>
-        <p>For the restored PC opening, DOS music, standalone SNES play or two players, get the <a href="https://github.com/derlocke-ng/asterix-remastered/releases/tag/v0.2.0-dev.4">Windows or Linux preview</a>.</p>
+        <p>For the restored PC opening, DOS music, standalone SNES play or two players, get the <a href="https://github.com/derlocke-ng/asterix-remastered/releases/tag/v0.2.0-dev.5">Windows or Linux preview</a>.</p>
         <div class="switch" aria-label="Choose platform" role="group">
           <a href="#windows" aria-pressed="true" role="button">Windows</a>
           <a href="#linux" role="button">Linux</a>
@@ -87,8 +87,8 @@
 ./Asterix-Obelix-x86_64.AppImage</pre>
         </article>
         <article id="android">
-          <h3>Android 8+ <em class="preview">Preview · v0.2.0-dev.4</em></h3>
-          <a class="button" href="https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.4/Asterix-Obelix-Android.apk"><svg><use href="#down"/></svg>Download APK</a>
+          <h3>Android 8+ <em class="preview">Preview · v0.2.0-dev.5</em></h3>
+          <a class="button" href="https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.5/Asterix-Obelix-Android.apk"><svg><use href="#down"/></svg>Download APK</a>
           <p>Install the APK on ARM64 or x86-64 and open it in landscape. Tap <strong>Browse files</strong>. Use the left pad to move and the buttons on the right to run, jump and punch.</p>
           <p class="warning">This test build uses a temporary signing key. Upgrading from an earlier preview requires uninstalling first, which deletes local saves and imported copies. Keep your originals.</p>
         </article>
@@ -102,11 +102,12 @@
       <details id="pc-opening"><summary>What changed in the PC preview?</summary>
         <p>Start a new solo game to see the copyright screen, Infogrames logo and six language flags. Follow the scrolling story across the map, then watch the chase in the forest. A save takes you straight back to the action.</p>
         <p>The Village is Act 0. The Crossing is Act 1. Bonus stages, side rooms and stadium events show the act they belong to. A short caption lets you keep moving in places that had no title card.</p>
-        <p>The PC disc holds two versions of the score. The preview reads the DOS HMI tracks and plays them through an OPL3 synthesizer with the original instrument banks. It can also play the Windows MIDI tracks. The chase timing and instrument response are approximate.</p>
+        <p>Listen to the Village theme or watch the opening chase. We ran the original in DOSBox and <a href="https://github.com/derlocke-ng/asterix-remastered/blob/v0.2.0-dev.5/docs/dosbox-comparison.md">compared the music and animation timing</a>. The preview now plays the DOS score on nine mono FM voices with the original instrument banks. If only Windows MIDI tracks are available, it plays those too.</p>
+        <p>On Linux, look for the same winged helmet as on Android. If your application menu still shows a disc, refresh the entry in your AppImage manager.</p>
       </details>
       <details><summary>Can I use a SNES cartridge dump?</summary>
         <p>Use the European <i>Asterix &amp; Obelix</i> (.sfc, .smc or a single-ROM ZIP). The separate game called <i>Asterix</i> is incompatible. Stable v0.1.0 needs your PC files first, then the cartridge for level data.</p>
-        <p>The <a href="https://github.com/derlocke-ng/asterix-remastered/releases/tag/v0.2.0-dev.4">preview</a> can open the cartridge alone. For a new solo game, use Up and Down to pick a flag. Press Enter or A to confirm. Press again to skip a scene. Choose <b>Language</b> at the title to replay the opening in French, English, German or Spanish.</p>
+        <p>The <a href="https://github.com/derlocke-ng/asterix-remastered/releases/tag/v0.2.0-dev.5">preview</a> can open the cartridge alone. For a new solo game, use Up and Down to pick a flag. Press Enter or A to confirm. Press again to skip a scene. Choose <b>Language</b> at the title to replay the opening in French, English, German or Spanish.</p>
         <p>Both heroes reached the credits with the cartridge alone on Medium, using DOS movement and the original playfield. Tests with SNES movement cover the start of all 44 stages. The forest chase, menu layout, sound mix and some collisions still differ from the console.</p>
       </details>
       <details id="hud"><summary>Why does the HUD look different?</summary>
@@ -117,7 +118,7 @@
         </div>
       </details>
       <details><summary>How can I play with a friend?</summary>
-        <p>Use the <a href="https://github.com/derlocke-ng/asterix-remastered/releases/tag/v0.2.0-dev.4">co-op preview</a> on Windows, Linux or Android. The stable release is single-player. Cycle <b>1P / Solo</b> to local play. Connect two pads, or use a keyboard or touch for player one and a pad for player two.</p>
+        <p>Use the <a href="https://github.com/derlocke-ng/asterix-remastered/releases/tag/v0.2.0-dev.5">co-op preview</a> on Windows, Linux or Android. The stable release is single-player. Cycle <b>1P / Solo</b> to local play. Connect two pads, or use a keyboard or touch for player one and a pad for player two.</p>
         <p>For experimental LAN play, use the same build and game files. Choose <b>Host</b> and <b>Join</b> and enter the host’s local IPv4 address on both devices. Use a trusted private network only. Traffic on UDP 29296 has no authentication or encryption.</p>
       </details>
     </div>
