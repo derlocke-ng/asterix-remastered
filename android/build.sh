@@ -40,8 +40,9 @@ find "$sdl/android-project/app/src/main/java" -name '*.java' -print0 | \
     xargs -0 javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform" -d "$work/classes"
 jar cf "$work/classes.jar" -C "$work/classes" .
 d8 --min-api 26 --lib "$platform" --output "$work" "$work/classes.jar"
+aapt2 compile --dir "$root/android/res" -o "$work/icons.zip"
 aapt2 link -I "$platform" --manifest "$root/android/AndroidManifest.xml" -A "$work/assets" \
-    --version-name "$version" --version-code "${AO_VERSION_CODE:-20002}" -o "$work/base.apk"
+    --version-name "$version" --version-code "${AO_VERSION_CODE:-20003}" -o "$work/base.apk" "$work/icons.zip"
 python3 - "$work" <<'PY'
 from pathlib import Path
 import sys, zipfile

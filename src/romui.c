@@ -1,5 +1,6 @@
 #include "romui.h"
 #include "romrules.h"
+#include "romintro.h"
 #include "practice.h"
 
 /* Standalone cartridge presentation. Use the same indexed layers as play,
@@ -88,80 +89,37 @@ void rom_menu_init(Screens *s) {
     Level lv = {0};
     if (!level_load(&lv, s->assets, "VILLAGE", s->base)) return;
     Framebuffer *f = &s->page;
-    int y = lv.heightPx - f->h;
+    int y = lv.heightPx - f->h, x = 1060 - (f->w - 256) / 2;
     fb_clear(f, 0);
     for (int pass = 0; pass < 2; pass++) {
-        render_parallax_layer(f, &lv, &lv.bg, true, 0, y, pass);
-        render_parallax_layer(f, &lv, &lv.fg, false, 0, y, pass);
-        render_map_layer(f, &lv, 0, y, pass);
+        render_parallax_layer(f, &lv, &lv.bg, true, x, y, pass);
+        render_parallax_layer(f, &lv, &lv.fg, false, x, y, pass);
+        render_map_layer(f, &lv, x, y, pass);
     }
     s->bg.width = f->w;
     s->bg.height = f->h;
     s->bg.pixels = xmalloc(f->w * f->h);
     memcpy(s->bg.pixels, f->px, f->w * f->h);
+    memcpy(s->bg.cmap, lv.palette, 768);
     memcpy(s->palette, lv.palette, 768);
+    rom_intro_init(s);
     level_free(&lv);
 }
 void rom_menu_draw(Screens *s) {
     Framebuffer *f = &s->page;
+    memcpy(s->palette, s->bg.cmap, 768);
+    if (rom_intro_draw(s)) return;
     char line[52];
     const char *title = "", *sub = "";
-    if (s->screen == TITLE || s->screen == CHARACTER) {
-        panel(f, 39, 13, 242, 35);
-        caption(f, 161, 26, 2, INK, "ASTERIX & OBELIX");
-        caption(f, 160, 24, 2, GOLD, "ASTERIX & OBELIX");
-        for (int i = 0; i < 2; i++) {
-            const SprBank *b = &s->banks[15 + i];
-            int x = s->screen == TITLE ? 41 + i * 238 : 94 + i * 132;
-            if (b->numFrames) spr_draw(f, b, (s->age / 9) % b->numFrames, x, 177, i == 1, false);
-        }
-        if (s->screen == CHARACTER) {
-            panel(f, 74, 60, 172, 26);
-            caption(f, 160, 70, 1, CREAM, "CHOOSE YOUR HERO");
-            for (int i = 0; i < 2; i++) {
-                int x = 94 + i * 132;
-                box(f, x - 40, 179, 80, 15, i == s->character ? GOLD : INK);
-                caption(f, x, 183, 1, i == s->character ? INK : CREAM, i ? "ASTERIX" : "OBELIX");
-            }
-        } else {
-            static const char *const difficulty[] = {"EASY", "MEDIUM", "HARD"};
-            const char *options[] = {"START GAME", level_exe_name(s->startLevel), difficulty[s->difficulty],
-                                     "EXIT"};
-            panel(f, 80, 68, 160, 100);
-            for (int i = 0; i < 4; i++) {
-                int y = 82 + i * 22;
-                if (i == s->selection) box(f, 87, y - 5, 146, 17, GOLD);
-                snprintf(line, sizeof line, "%s%s%s",
-                         i == 1   ? "< MAP  "
-                         : i == 2 ? "< "
-                                  : "",
-                         options[i], i == 1 || i == 2 ? " >" : "");
-                caption(f, 160, y, 1, i == s->selection ? INK : CREAM, line);
-            }
-        }
-        return;
-    }
+    static const char *const words[][5] = {{"TEMPS ECOULE", "PARTIE FINIE", "FIN", "SCORE", "CONTINUER"},
+                                           {"TIME UP", "GAME OVER", "THE END", "SCORE", "CONTINUE"},
+                                           {"ZEIT VORBEI", "SPIEL VORBEI", "ENDE", "PUNKTE", "WEITER"},
+                                           {"SIN TIEMPO", "FIN DEL JUEGO", "FIN", "PUNTOS", "CONTINUAR"}};
+    const char *const *l = words[s->language];
     switch (s->screen) {
-    case TALLY:
-        title = s->bonus ? "BONUS CLEAR" : "STAGE CLEAR";
-        snprintf(line, sizeof line, "COINS %d    STARS %d    %d%%", s->coins, s->stars, s->percent);
-        sub = line;
-        break;
-    case INTRO:
-        title = "ON THE ROAD";
-        sub = level_exe_name(s->chapter + 1);
-        break;
-    case SOUVENIR:
-        title = "SOUVENIR";
-        sub = "CHAPTER COMPLETE";
-        break;
-    case CAESAR:
-        title = "VICTORY";
-        sub = "BACK TO THE VILLAGE";
-        break;
-    case TIME_UP: title = "TIME UP"; break;
-    case GAME_OVER: title = "GAME OVER"; break;
-    case THE_END: title = "THE END"; break;
+    case TIME_UP: title = l[0]; break;
+    case GAME_OVER: title = l[1]; break;
+    case THE_END: title = l[2]; break;
     case CREDITS:
         title = "ASTERIX & OBELIX";
         sub = "EAST POINT / INFOGRAMES   1996";
@@ -171,48 +129,115 @@ void rom_menu_draw(Screens *s) {
     panel(f, 34, 52, 252, 95);
     caption(f, 160, 66, 2, GOLD, title);
     caption(f, 160, 93, 1, CREAM, sub ? sub : "");
-    snprintf(line, sizeof line, "SCORE  %06d", s->score);
+    snprintf(line, sizeof line, "%s  %06d", l[3], s->score);
     caption(f, 160, 112, 1, GREEN, line);
-    caption(f, 160, 130, 1, GOLD, "CONTINUE  >");
+    caption(f, 160, 130, 1, GOLD, l[4]);
 }
-static void status(Framebuffer *f, const Player *p, int x, const char *name) {
+static void hud_tile(Framebuffer *f, const u8 *tiles, int tile, int x, int y, bool mirror) {
+    for (int j = 0; j < 8; j++) {
+        if ((unsigned)(y + j) >= (unsigned)f->h) continue;
+        for (int i = 0; i < 8; i++) {
+            if ((unsigned)(x + i) >= (unsigned)f->w) continue;
+            u8 v = rom_pixel(tiles + 32 * tile, mirror ? 7 - i : i, j);
+            if (v) f->px[(y + j) * f->w + x + i] = rom_hud_index(v);
+        }
+    }
+}
+
+void rom_number(Framebuffer *f, const u8 *tiles, int x, int y, int value, int digits) {
+    if (value < 0) value = 0;
+    while (digits--) {
+        hud_tile(f, tiles, 20 + value % 10, x + digits * 8, y, false);
+        value /= 10;
+    }
+}
+
+static void status(Framebuffer *f, const u8 *tiles, const Player *p, int x) {
     if (p->absent) return;
-    char line[42];
-    box(f, x, 3, 111, 20, INK);
-    snprintf(line, sizeof line, "%s  %06d", name, p->score);
-    caption(f, x + 55, 6, 1, CREAM, line);
-    box(f, x + 6, 16, 80, 4, SLATE);
-    box(f, x + 6, 16,
-        p->health < 0    ? 0
-        : p->health > 40 ? 80
-                         : p->health * 2,
-        4, p->health > 10 ? GREEN : RED);
-    snprintf(line, sizeof line, "%02d", p->lives % 100);
-    caption(f, x + 98, 14, 1, GOLD, line);
+    int face = p->character ? 0 : 8;
+    for (int i = 0; i < 8; i++)
+        hud_tile(f, tiles, face + i, x + 8 * (i % 2), 8 + 8 * (i / 2), false);
+    for (int i = 0; i < 2; i++)
+        hud_tile(f, tiles, (p->character ? 16 : 18) + i, x + 16, 16 + i * 8, false);
+    rom_number(f, tiles, x + 4, 32, p->lives, 2);
+    rom_number(f, tiles, x + 32, 8, p->score, 6);
+    hud_tile(f, tiles, 44, x + 28, 24, false);
+    for (int i = 0; i < 5; i++) {
+        int hp = p->health - 8 * i;
+        hud_tile(f, tiles, 35 + (hp < 0 ? 0 : hp > 8 ? 8 : hp), x + 36 + 8 * i, 24, false);
+    }
+    hud_tile(f, tiles, 44, x + 76, 24, true);
 }
+
+static void stadium(Framebuffer *f, World *w) {
+    static const char *const labels[][13] = {
+        {"COURSE", "HAIES", "JAVELOT", "RESULTATS", "TAPEZ VITE SUR COURSE", "SAUTEZ LES HAIES",
+         "SAUT POUR LANCER", "FRAPPE POUR LANCER", "ESSAI", "MEILLEUR DES TROIS", "GREC", "ROMAIN",
+         "SAUT POUR CONTINUER"},
+        {"RUNNING", "HURDLES", "JAVELIN", "RESULTS", "TAP RUN REPEATEDLY", "JUMP OVER THE HURDLES",
+         "JUMP TO THROW", "PUNCH TO THROW", "ATTEMPT", "BEST OF THREE", "GREEK", "ROMAN",
+         "PRESS JUMP TO CONTINUE"},
+        {"WETTLAUF", "HUERDENLAUF", "SPEERWERFEN", "ERGEBNIS", "LAUF SCHNELL DRUECKEN",
+         "UEBER DIE HUERDEN SPRINGEN", "SPRUNG ZUM WERFEN", "SCHLAG ZUM WERFEN", "VERSUCH", "BESTER VON DREI",
+         "GRIECHE", "ROEMER", "WEITER MIT SPRUNG"},
+        {"CARRERA", "OBSTACULOS", "JABALINA", "RESULTADOS", "PULSA CORRER REPETIDAMENTE",
+         "SALTA LOS OBSTACULOS", "SALTO PARA LANZAR", "GOLPE PARA LANZAR", "INTENTO", "MEJOR DE TRES",
+         "GRIEGO", "ROMANO", "SALTA PARA CONTINUAR"}};
+    const char *const *l = labels[w->game.language];
+    const Olympics *o = &w->game.oly;
+    int n = o->stage, mid = f->w / 2;
+    char line[48];
+    if (n < 10) {
+        panel(f, mid - 105, 37, 210, 125);
+        caption(f, mid, 48, 2, GOLD, l[n / 3]);
+        if (n < 9 && n % 3 == 0) {
+            caption(f, mid, 82, 1, CREAM, l[4]);
+            if (n == 3) caption(f, mid, 102, 1, GOLD, l[5]);
+            if (n == 6) caption(f, mid, 102, 1, GOLD, world_player(w)->snes ? l[6] : l[7]);
+        } else {
+            bool attempt = n % 3 == 1;
+            const i32 *values = n == 9 ? o->points : attempt ? o->result : o->best;
+            int order[3];
+            oly_rank(values, n >= 7, order);
+            snprintf(line, sizeof line, "%s %d", l[8], o->attempts);
+            caption(f, mid, 70, 1, CREAM, n == 9 ? "PTS" : attempt ? line : l[9]);
+            const char *names[] = {l[10], l[11], w->game.character ? "ASTERIX" : "OBELIX"};
+            for (int i = 0; i < 3; i++) {
+                int team = order[i], value = values[team];
+                u8 color = team == OLY_PLAYER ? GOLD : CREAM;
+                snprintf(line, sizeof line, "%d  %-8s", i + 1, names[team]);
+                caption(f, mid - 42, 87 + 15 * i, 1, color, line);
+                if (n == 9)
+                    snprintf(line, sizeof line, "%d PTS", value);
+                else {
+                    int tenth = n >= 7 ? (value % 25) & 15 : value % 70 / 7;
+                    snprintf(line, sizeof line, "%d.%d %s", n >= 7 ? value * 10 / 256 : value / 70,
+                             tenth > 9 ? 9 : tenth, n >= 7 ? "M" : "S");
+                }
+                caption(f, mid + 44, 87 + 15 * i, 1, color, line);
+            }
+        }
+    }
+    int y = n >= 10 ? f->h - 19 : 136;
+    box(f, mid - 80, y, 160, 15, INK);
+    caption(f, mid, y + 4, 1, GREEN, l[12]);
+}
+
 void rom_hud(Framebuffer *f, World *w) {
-    char line[40];
     int mid = f->w / 2;
     if (w->game.level == 12) {
-        int n = w->game.oly.stage;
-        panel(f, mid - 98, 44, 196, 110);
-        caption(f, mid, 58, 2, GOLD, n < 3 ? "RUNNING" : n < 6 ? "HURDLES" : n < 9 ? "JAVELIN" : "RESULTS");
-        snprintf(line, sizeof line, "ATTEMPT %d   POINTS %d", 1 + w->game.oly.attempts,
-                 w->game.oly.points[2]);
-        caption(f, mid, 92, 1, CREAM, line);
-        caption(f, mid, 128, 1, GREEN, "PRESS JUMP TO CONTINUE");
+        stadium(f, w);
         return;
     }
-    status(f, &w->player, 3, "OBELIX");
-    status(f, &w->ast, f->w - 114, "ASTERIX");
-    if (!w->game.oly.timerFrozen) {
-        snprintf(line, sizeof line, "%02d", w->timer / 340);
-        box(f, mid - 13, 3, 26, 14, INK);
-        caption(f, mid, 7, 1, GOLD, line);
-    }
+    const u8 *tiles = w->assets->rom + 0x1439c6;
+    bool soloRugby = w->game.level == 4 && w->game.rugby.humans != 2;
+    bool obelix = !w->player.absent && (!soloRugby || !w->game.rugby.choice);
+    if (obelix) status(f, tiles, &w->player, 8);
+    if (!soloRugby || w->game.rugby.choice) status(f, tiles, &w->ast, obelix ? f->w - 92 : 8);
+    if (!w->game.oly.timerFrozen) rom_number(f, tiles, mid - 8, 8, world_timer_display(w), 2);
     if (w->introState) {
-        panel(f, mid - 78, 48, 156, 23);
-        caption(f, mid, 56, 1, CREAM, level_exe_name(w->game.level));
+        panel(f, mid - 92, 48, 184, 23);
+        caption(f, mid, 56, 1, CREAM, world_level_title(w, w->game.level));
     }
     if (w->game.level == 4 && w->game.rugby.phase >= 3 && w->game.rugby.kickShown != -1) {
         box(f, mid - 41, 25, 82, 6, INK);

@@ -148,6 +148,9 @@ static bool collision(Level *lv, Blob snes) {
     for (size_t i = 0; i < snes.size; i++) {
         int raw = snes.data[i], type = raw & 31;
         u8 c = raw == 255 ? 0 : (raw & 224) | (type == 31 ? 2 : type < 19 ? classes[type] : 0);
+        /* The cartridge perimeter uses a flagged solid. Wall probes require
+         * an unflagged block, including the vertical faces of the piers. */
+        if (raw == 224) c = 2;
         if (lv->col.data && (raw == 255 || raw == 224 || raw == 1 || raw == 4) && c != lv->col.data[i])
             c = lv->col.data[i];
         snes.data[i] = c;
@@ -265,6 +268,10 @@ static bool standalone_spawns(Level *lv, const u8 *rom, const u8 *cfg) {
         unsigned id = rd16le(item + 4);
         static const u8 kinds[] = {68, 67, 69, 64};
         rec[0] = id >= 128 && id < 132 ? kinds[id - 128] : 63;
+        /* The two Village stars on the roof route sit on inclusive
+         * edges in the cartridge collision grid. Align their centres
+         * with the shared player probe so the roof jump stays grounded. */
+        if (lv->exeIndex == 0 && ((x == 2344 && y == 128) || (x == 2840 && y == 224))) x++;
         put_word(rec + 2, x);
         put_word(rec + 4, y);
         if (id < 128) rec[7] = (u8)id;

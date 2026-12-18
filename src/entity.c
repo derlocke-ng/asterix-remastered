@@ -146,7 +146,11 @@ u8 exe_u8(const EntityTables *t, u32 va) {
 
 bool entity_tables_load(EntityTables *t, const Assets *a) {
     memset(t, 0, sizeof *t);
-    if(rom_only(a))return rom_rules(t);
+    if (rom_only(a)) {
+        memcpy(t->beePath, a->rom + 0x1a461, sizeof t->beePath);
+        if (t->beePath[sizeof t->beePath - 1] != 0xff) return false;
+        return rom_rules(t);
+    }
     size_t sz;
     u8 *exe = assets_read(a, "OBELIXW.EXE", &sz);
     PeImage pe;
@@ -286,6 +290,9 @@ bool entity_tables_load(EntityTables *t, const Assets *a) {
     for (int i = 0; lia && i < 50; i++) t->levelItemAnim[i] = rd16le(lia + i * 2);
     const u8 *ps = pe_ptr(&pe, 0x43b6c8u, sizeof t->pathScript34);
     if (ps) memcpy(t->pathScript34, ps, sizeof t->pathScript34);
+    const u8 *bee = pe_ptr(&pe, 0x43bbb0u, sizeof t->beePath);
+    if (bee) memcpy(t->beePath, bee, sizeof t->beePath);
+    else t->beePath[4] = 0xff;
     const u8 *ob = pe_ptr(&pe, VA_OBELIX_BANKS, 4);
     const u8 *obName = ob ? pe_ptr(&pe, rd32le(ob), 16) : NULL;
     snprintf(t->playerBank[1], sizeof t->playerBank[1], "%.15s", obName ? (const char *)obName : "OSTAND.SPR");
@@ -346,6 +353,19 @@ static void parse_sen(LevelEntities *le, const Blob *b) {
 static void sen_fixups(LevelEntities *le, const EntityTables *t, int level) {
     SenRecord *r = le->sen;
     int n = le->numSen;
+    /* These rooms have no linked actors. Update barrel throwers before
+     * patrols so a new barrel moves on the correct tick. In the stadium
+     * update the far lane first, as the runners share a random stream. */
+    if (t->cartridge && (level == 23 || (level >= 25 && level <= 27))) {
+        int first = level == 23 ? 27 : level == 27 ? 52 : 51;
+        int next = 0;
+        for (int i = 0; i < n; i++) {
+            if (r[i].type != first) continue;
+            SenRecord thrower = r[i];
+            memmove(&r[next + 1], &r[next], (size_t)(i - next) * sizeof *r);
+            r[next++] = thrower;
+        }
+    }
     /* FUN_0040bf84: catapult Roman (89) -> helper (16) -> catapult (47): link
      * the Roman and the catapult to each other. (The EXE reuses its loop
      * counter for the helper's link, so the scan goes on for that many
@@ -355,7 +375,9 @@ static void sen_fixups(LevelEntities *le, const EntityTables *t, int level) {
         SenRecord *a = &r[r[i].link];
         if (a->type != 0x10) continue;
         int c = a->link;
-        left = c;
+        /* The ROM stores these in x order. Its first helper points to
+         * record 3 and must not truncate the other three crews. */
+        if (!t->cartridge) left = c;
         a->link = 0xffff;
         if (c >= n || r[c].type != 0x2f) continue;
         r[c].link = (u16)i;

@@ -1,0 +1,24 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- The site's winged helmet, centred inside the adaptive icon safe area. -->
+    <group android:translateX="26" android:translateY="32.16" android:scaleX="0.56" android:scaleY="0.56">
+        <path android:fillColor="#fffdf4" android:strokeColor="#131d32" android:strokeWidth="4"
+            android:strokeLineJoin="round" android:pathData="M75,41 Q99,29 97,4 L68,16 Q53,25 62,43 Z" />
+        <path android:fillColor="#e1a522" android:strokeColor="#131d32" android:strokeWidth="4"
+            android:strokeLineJoin="round" android:pathData="M48,22 V10 h8 v12" />
+        <path android:fillColor="#ffd12e" android:strokeColor="#131d32" android:strokeWidth="4"
+            android:strokeLineJoin="round" android:pathData="M19,58 Q18,19 52,19 Q82,20 82,56 Z" />
+        <path android:fillColor="#ff9c18" android:pathData="M52,22 Q82,22 80,54 L50,57 Q72,40 52,22 Z" />
+        <path android:fillColor="#fffdf4" android:strokeColor="#131d32" android:strokeWidth="4"
+            android:strokeLineJoin="round" android:pathData="M42,43 Q47,27 33,19 L3,4 Q2,17 12,26 L7,25 Q10,35 21,40 H15 Q23,50 36,49 Z" />
+        <path android:strokeColor="#131d32" android:strokeWidth="3" android:strokeLineCap="round"
+            android:pathData="M12,26 l15,7 M21,40 l9,2 M94,21 l-9,5" />
+        <path android:fillColor="#ffc624" android:strokeColor="#131d32" android:strokeWidth="4"
+            android:strokeLineJoin="round" android:pathData="M17,53 Q42,47 84,51 L85,63 Q47,58 16,66 Z" />
+        <path android:fillColor="#ef4933" android:strokeColor="#131d32" android:strokeWidth="4"
+            android:strokeLineJoin="round" android:pathData="M21,63 Q16,72 26,74 L38,71 L41,61 Z" />
+        <path android:fillColor="#fff4b1" android:strokeColor="#131d32" android:strokeWidth="4"
+            android:pathData="M32,50 a7,7 0,1 0,14 0 a7,7 0,1 0,-14 0 Z" />
+    </group>
+</vector>

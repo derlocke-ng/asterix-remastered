@@ -157,9 +157,11 @@ void rom_audio_select(RomAudio *a, Screen screen, int level) {
         if (desc == 0x93b7) song = level == 27 ? 3 : 2;
         if (desc == 0x9427) song = 3;
         break;
+    case ROM_CHASE:
     case TITLE: desc = 0x947b; break;
     case PASSWORD_ENTRY:
     case CHARACTER: desc = 0x947b; song = 2; break;
+    case ROM_STORY:
     case INTRO: desc = 0x9497; break;
     case CAESAR:
     case THE_END:

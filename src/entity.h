@@ -59,6 +59,7 @@ typedef struct {
     char playerFiles[64][16]; /* list at 0x432f4c, first letter replaced by O/A */
     int numPlayerFiles;
     u8 pathScript34[1024]; /* 0x43b6c8: path for types 34/62 (FUN_0041884e) */
+    u8 beePath[260];     /* duration, 86 half-pixel steps, terminator */
     i32 boatTileFrame[32];   /* 0x43ba28: boat frame by water tile shape (-1: by vy) */
     i32 boatVyFrame[7][2];   /* 0x43b9f0: {vy threshold, frame} */
     i32 boatStops[2][8][2];  /* 0x43b970 CROSSING, 0x43b9b0 LAKE: landing spots (x/8, y/8) */

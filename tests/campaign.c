@@ -1,5 +1,5 @@
 /* Exercise the campaign boundaries without a window or a copy of DOSBox.
- * Supply a path to the PC data, optionally a directory for BMPs. */
+ * Supply a path to the PC data or a cartridge, optionally a directory for BMPs. */
 #include "screens.h"
 #include "view.h"
 #include "routes.h"
@@ -127,8 +127,21 @@ static u16 route_keys(int level, int frame) {
 }
 
 static void village(void) {
-    screens_title(&ui);
-    page(TITLE, "title", 30);
+    screens_startup(&ui);
+    if (rom_only(ui.assets)) {
+        page(ROM_LEGAL, "copyright", 30);
+        next_page();
+        page(ROM_PUBLISHER, "publisher", 30);
+        next_page();
+        if (ui.language == 0) screens_key(&ui, UI_DOWN);
+        page(ROM_LANGUAGE, "language", 30);
+        next_page();
+        page(ROM_STORY, "opening", 900);
+        next_page();
+        page(ROM_CHASE, "chase", 2160);
+        next_page();
+    }
+    page(TITLE, "title", 60);
     next_page();
     if (ui.character != character) screens_key(&ui, UI_RIGHT);
     page(CHARACTER, "character", 30);
@@ -145,6 +158,7 @@ static void village(void) {
         CHECK(p->score == score + time * 50);
         CHECK(screens_after_level(&ui, &w, time));
         page(TALLY, "tally", 45);
+        if (rom_only(ui.assets)) page(TALLY, "counting", 85);
         next_page();
         page(INTRO, "intro1", 60);
         next_page();
@@ -242,8 +256,10 @@ static void rugby(void) {
             CHECK(screens_after_level(&ui, &w, time));
             page(SOUVENIR, "rugby", 60);
             next_page();
-            CHECK(ui.screen == PASSWORD_CARD);
-            next_page();
+            if (!rom_only(ui.assets)) {
+                CHECK(ui.screen == PASSWORD_CARD);
+                next_page();
+            }
             CHECK(ui.screen == INTRO);
             next_page();
             CHECK(screens_key(&ui, UI_OK) == UI_RESUME);
@@ -310,8 +326,10 @@ static void stadium(void) {
             CHECK(screens_after_level(&ui, &w, time));
             page(SOUVENIR, "laurels", 80);
             next_page();
-            CHECK(ui.screen == PASSWORD_CARD);
-            next_page();
+            if (!rom_only(ui.assets)) {
+                CHECK(ui.screen == PASSWORD_CARD);
+                next_page();
+            }
             page(INTRO, "egypt", 80);
             next_page();
             CHECK(screens_key(&ui, UI_OK) == UI_RESUME);
@@ -400,7 +418,13 @@ static void playthrough(void) {
                 seq++;
                 continue;
             }
-            u16 buttons = route_button(*seq++);
+            /* On the cartridge Asterix reaches the Pyrenees ramp a pixel
+             * further back after riding the pirate barrel. Walk one beat. */
+            char key = *seq;
+            if (level == 18 && character == 1 && rom_only(ui.assets) && seq - stages[i].buttons[1] == 75)
+                key = 'e';
+            seq++;
+            u16 buttons = route_button(key);
             for (int f = 0; f < hold && !ended; f++) {
                 int objective = w.game.objective;
                 ended = step(buttons, &time);
@@ -708,7 +732,7 @@ int main(int argc, char **argv) {
     fb_init(&fb, 320, 200);
     for (character = 0; character <= 1; character++) {
         playthrough();
-        passwords();
+        if (!rom_only(&a)) passwords(); /* PC face-code cards */
         bonus();
         missed_hurdle();
         punch_edges();

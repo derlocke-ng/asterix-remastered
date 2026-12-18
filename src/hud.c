@@ -85,5 +85,5 @@ void hud_draw(Framebuffer *fb, const Hud *h, World *w) {
         number2(fb, h, (u32)p->lives, 0xa, 0x22);
     }
     if (g->oly.timerFrozen) return;
-    number2(fb, h, (u32)w->timer / 0x154, 0x9e, 0xa);
+    number2(fb, h, (u32)world_timer_display(w), 0x9e, 0xa);
 }

@@ -523,6 +523,32 @@ bool level_load(Level *lv, const Assets *a, const char *name, const BasePalette 
     if (lv->exeIndex == LVL_TOWER || lv->exeIndex == LVL_COFFR) lv->bg.forceBlend = 1;
     if (lv->exeIndex == 1 || lv->exeIndex == 0x10 || lv->exeIndex == 0xc) lv->bg.forceBlend = 0;
     build_col_map(lv);
+    if (rom_only(a) && lv->exeIndex == 0) {
+        /* Align the final hut with the 28-pixel-wide player. The upper
+         * wall was one tile early and both eaves were hollow, blocking
+         * the route to the tenth star. */
+        for (int y = 3; y <= 7; y++) {
+            level_col_set(lv, 220, y, 0);
+            for (int x = 221; x <= 223; x++) level_col_set(lv, x, y, 2);
+        }
+        for (int x = 222; x <= 224; x++) {
+            level_col_set(lv, x, 8, 2);
+            if (x != 222) level_col_set(lv, x, 9, 2);
+        }
+    }
+    if (rom_only(a) && lv->exeIndex == 14) {
+        /* Nile arches have a flat collision tile beneath each sloped
+         * end. Leave the ramp exposed and mark the deck as a landing
+         * surface for falling blocks. The first span tile is passable
+         * from below, like the other one-way platforms. */
+        for (int x = 0; x < lv->widthTiles; x++) {
+            if (level_col(lv, x, 9) != 10) continue;
+            int tile = level_map_entry(lv, x, 9) & 0x3fff;
+            if (tile == 0xbe0) level_col_set(lv, x, 9, 0);
+            if (tile == 0xbe8 && x && (level_map_entry(lv, x - 1, 9) & 0x3fff) == 0xbe8)
+                level_col_set(lv, x, 9, 0xea);
+        }
+    }
     return true;
 }
 

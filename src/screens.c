@@ -1,5 +1,6 @@
 #include "screens.h"
 #include "romui.h"
+#include "romintro.h"
 #include "practice.h"
 
 /* Fixed menu sprite slots loaded by FUN_00417047. */
@@ -14,7 +15,11 @@ void screens_init(Screens *s, const World *w) {
     s->difficulty = w->difficulty;
     s->character = w->game.character;
     fb_init(&s->page, 320, 200);
-    if(rom_only(w->assets)){rom_menu_init(s);return;}
+    if (rom_only(w->assets)) {
+        s->language = w->game.language;
+        rom_menu_init(s);
+        return;
+    }
     static const char *const files[] = {
         "INTROSPR.SPR", "SFONT2.SPR", "DARKFONT.SPR", "PASSFACE.SPR", "ACTEND.SPR",
         "SCROLL.SPR", "PEOPLE.SPR", "IDEFENDX.SPR", "LITEFONT.SPR", "MIDFONT.SPR",
@@ -26,6 +31,7 @@ void screens_init(Screens *s, const World *w) {
 
 void screens_free(Screens *s) {
     for (int n = LOGO; n <= STAND_ASTERIX; n++) spr_free(&s->banks[n]);
+    rom_intro_free(s);
     lbm_free(&s->bg);
     fb_free(&s->page);
 }
@@ -76,6 +82,14 @@ static void show(Screens *s, Screen screen) {
     memset(s->palette, 0, 3);
 }
 
+void screens_startup(Screens *s) {
+    if (rom_only(s->assets)) {
+        s->language = 0;
+        s->selection = s->startLevel = 0;
+        show(s, ROM_LEGAL);
+    } else screens_title(s);
+}
+
 void screens_play(Screens *s) { show(s, PLAY); }
 
 void screens_title(Screens *s) {
@@ -102,6 +116,7 @@ bool screens_after_level(Screens *s, const World *w, int time) {
     else if (game_shows_tally(g)) {
         s->time = time;
         s->coins = p->coinBank;
+        s->collected = p->coins;
         s->stars = p->stars;
         s->bonus = g->level > 0x1c;
         s->percent = w->lvEnt.totalCoins ? 100 * p->coins / w->lvEnt.totalCoins : 0;
@@ -114,16 +129,21 @@ bool screens_after_level(Screens *s, const World *w, int time) {
 
 static UiResult advance(Screens *s) {
     switch (s->screen) {
+    case ROM_LEGAL: show(s, ROM_PUBLISHER); break;
+    case ROM_PUBLISHER: show(s, ROM_LANGUAGE); break;
+    case ROM_LANGUAGE: show(s, ROM_STORY); break;
+    case ROM_STORY: show(s, ROM_CHASE); break;
+    case ROM_CHASE: show(s, TITLE); break;
     case TALLY: case SOUVENIR:
         if (s->chapter == 20) { show(s, CAESAR); break; }
         if (password(s, s->chapter)) { show_password(s); break; }
-        if (s->chapter == 0) { show(s, INTRO); break; }
+        if (s->chapter == 0 || s->screen == SOUVENIR) { show(s, INTRO); break; }
         goto resume;
     case PASSWORD_CARD:
         if (s->chapter % 4 == 0) { show(s, INTRO); break; }
         goto resume;
     case INTRO: case CAESAR:
-        if (!rom_only(s->assets) && s->pageNo == 0) { s->pageNo++; s->age = 0; break; }
+        if (s->pageNo == 0) { s->pageNo++; s->age = 0; break; }
         if (s->screen == CAESAR) { show(s, THE_END); break; }
         goto resume;
     case GAME_OVER: case THE_END: show(s, CREDITS); break;
@@ -138,10 +158,16 @@ static UiResult advance(Screens *s) {
 }
 
 UiResult screens_key(Screens *s, UiKey key) {
-    if (s->screen == TITLE) {
+    if (s->screen == ROM_LANGUAGE) {
+        if (key == UI_UP || key == UI_LEFT) s->language = (s->language + 3) % 4;
+        if (key == UI_DOWN || key == UI_RIGHT) s->language = (s->language + 1) % 4;
+        if (key == UI_OK) return advance(s);
+        if (key == UI_BACK) show(s, TITLE);
+    } else if (s->screen == TITLE) {
+        int count = rom_only(s->assets) ? 5 : 4;
         if (key == UI_BACK) return UI_QUIT;
-        if (key == UI_UP) s->selection = (s->selection + 3) % 4;
-        if (key == UI_DOWN) s->selection = (s->selection + 1) % 4;
+        if (key == UI_UP) s->selection = (s->selection + count - 1) % count;
+        if (key == UI_DOWN) s->selection = (s->selection + 1) % count;
         if (rom_only(s->assets) && s->selection == 1) {
             if (key == UI_LEFT || key == UI_RIGHT || key == UI_OK) {
                 int i = practice_index(s->startLevel);
@@ -152,7 +178,12 @@ UiResult screens_key(Screens *s, UiKey key) {
         if (s->selection == 2 && (key == UI_LEFT || key == UI_RIGHT || key == UI_OK))
             s->difficulty = (s->difficulty + (key == UI_LEFT ? 2 : 1)) % 3;
         if (key != UI_OK) return UI_STAY;
-        if (s->selection == 3) return UI_QUIT;
+        if (s->selection == count - 1) return UI_QUIT;
+        if (s->selection == 3) {
+            s->selection = 0;
+            show(s, ROM_LANGUAGE);
+            return UI_STAY;
+        }
         if (s->selection == 0) {
             if (!rom_only(s->assets)) s->startLevel = 0;
             show(s, CHARACTER);
@@ -201,7 +232,13 @@ UiResult screens_tick(Screens *s) {
     s->age++;
     int timeout = 0;
     switch (s->screen) {
-    case TALLY: timeout = 180 + 2 * s->time; break;
+    case ROM_LEGAL: timeout = 600; break;
+    case ROM_PUBLISHER: timeout = 240; break;
+    case ROM_STORY: timeout = rom_story_ticks(s); break;
+    case ROM_CHASE: timeout = 2640; break;
+    case TALLY:
+        timeout = rom_only(s->assets) ? 240 + 5 * (s->time + s->collected + s->stars) : 180 + 2 * s->time;
+        break;
     case GAME_OVER: case THE_END: case TIME_UP: timeout = 440; break;
     case INTRO: case SOUVENIR: timeout = 700; break;
     case CAESAR: timeout = 420; break;
@@ -366,7 +403,7 @@ void screens_render(Screens *s, Framebuffer *fb) {
     case INTRO: case SOUVENIR: case CAESAR: story(s); break;
     case GAME_OVER: case TIME_UP: case THE_END: end_title(s); break;
     case CREDITS: credits(s); break;
-    case PLAY: return;
+    default: return;
     }
     int dx = (fb->w - 320) / 2, dy = (fb->h - 200) / 2;
     int width = fb->w < 320 ? fb->w : 320;

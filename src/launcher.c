@@ -377,7 +377,7 @@ static void button(int x, int y, int w, int h, const char *text, bool hot, bool 
     u32 fg = disabled ? 0x8293af : gold ? NAVY : WHITE;
     panel(x, y, w, h, 9, gold && !disabled ? 0xda8c26 : hot ? GOLD : OUTLINE);
     panel(x + 1, y + 1, w - 2, h - (gold ? 4 : 2), 8, bg);
-    centered(BODY, x + w / 2 + (gold ? 10 : 0), y + h / 2 - (gold ? 1 : 0), fg, text);
+    centered(BOLD, x + w / 2 + (gold ? 10 : 0), y + h / 2 - (gold ? 1 : 0), fg, text);
     if (gold)
         for (int i = -7; i <= 7; i++)
             rect(x + (w - text_width(BODY, text)) / 2 - 14, y + h / 2 - 1 + i, 12 - SDL_abs(i) * 3 / 2, 1,
@@ -447,7 +447,7 @@ static void game_page(Launcher *l) {
         while (pc > l->prefs->pc && pc[-1] != '/' && pc[-1] != '\\')
             pc--;
         if (!*pc)
-            info = "ROM only  /  Experimental, cartridge audio";
+            info = "ROM only  /  Cartridge graphics and audio";
         else if (text_width(SMALL, pc) > 235)
             info = "Using PC support files";
         else {
@@ -663,7 +663,7 @@ static void draw(Launcher *l) {
     for (int i = 0; i < PAGES; i++) {
         int x = 48 + 122 * i;
         bool selected = l->page == i;
-        centered(BODY, x + 54, 220,
+        centered(HEADING, x + 54, 220,
                  selected                     ? GOLD
                  : highlight(l, TAB_GAME + i) ? WHITE
                                               : MUTED,

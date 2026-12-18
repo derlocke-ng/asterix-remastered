@@ -13,9 +13,9 @@ and a resizable window to the reverse-engineered PC game.
 
 ## Android and co-op preview
 
-[Download the Android APK](https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.2/Asterix-Obelix-Android.apk) or [see all preview builds](https://github.com/derlocke-ng/asterix-remastered/releases/tag/v0.2.0-dev.2).
+[Download the Android APK](https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.3/Asterix-Obelix-Android.apk) or [see all preview builds](https://github.com/derlocke-ng/asterix-remastered/releases/tag/v0.2.0-dev.3).
 On Android 8 or newer (ARM64 or x86-64), open **Browse files** and select your game.
-The preview uses a temporary signing key. Switching from dev.1 requires an uninstall,
+The preview uses a temporary signing key. Switching from an earlier preview requires an uninstall,
 which clears local saves and imported copies. Keep your original game files.
 
 Touch the left pad to move and the buttons on the right to run, jump and punch.
@@ -37,19 +37,23 @@ Captured on PC in v0.1.0 at **2×** with the **Sharp** filter and experimental 1
 
 | Platform | Download | Start |
 | --- | --- | --- |
-| Windows x64 | [Windows ZIP](https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.2/Asterix-Obelix-Windows-x64.zip) | Extract the whole ZIP. Run `asterix.exe` with `SDL3.dll` beside it. |
-| Linux x86-64 | [AppImage](https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.2/Asterix-Obelix-x86_64.AppImage) | Make the file executable in Properties or run `chmod +x Asterix-Obelix-x86_64.AppImage`, then open it. |
+| Windows x64 | [Windows ZIP](https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.3/Asterix-Obelix-Windows-x64.zip) | Extract the whole ZIP. Run `asterix.exe` with `SDL3.dll` beside it. |
+| Linux x86-64 | [AppImage](https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.3/Asterix-Obelix-x86_64.AppImage) | Make the file executable in Properties or run `chmod +x Asterix-Obelix-x86_64.AppImage`, then open it. |
 
 1. Browse for or drop a **PC ISO**, ZIP containing `OBELIX.EPF`, or the installed `OBELIX.EPF` onto the launcher. You can also browse with **Ctrl+O**, pass the path on the command line or drop the file onto the Windows executable.
-2. Select **Launch game**, then **1 Player Start**. Use Left or Right to pick your hero and Enter or A to confirm.
+2. Select **Launch game**, then **1 Player Start** on PC or **Start Game** on the standalone cartridge. Use Left or Right to pick your hero and Enter or A to confirm.
 3. Press **Esc** or **Start** during play to pause. Choose a slot, save, then use **Continue last save** in the launcher to pick up later.
 
 **European SNES cartridge** — Open a European *Asterix & Obelix* cartridge
-(.sfc, .smc or ZIP) by itself. The experimental ROM-only mode draws a new HUD
-and menu because the PC originals use separate sprite files. Music and sound effects now play from the cartridge itself.
-Use Settings to adjust their volumes separately. The mix and some effects are
-approximate, and a complete ROM-only playthrough is unverified. For the paired mode, supply the PC
-file explicitly using `--pc-data`. The separate game called *Asterix* is incompatible.
+(.sfc, .smc or ZIP) by itself. The separate game called *Asterix* is incompatible.
+For a new solo game, select a flag with Up or Down and confirm with Enter or A.
+Confirm again to skip a scene. Choose **Language** at the title to replay the opening
+in French, English, German or Spanish.
+
+The port reads the portraits, health bars, numbers, story text, music and samples
+from the cartridge. Obelix walks in from the left during scoring, Asterix from
+the right. The forest chase, menus, later story screens and sound mix are
+reconstructions. To compare with the PC presentation, add `--pc-data` and your PC file.
 
 ## Two players
 
@@ -116,7 +120,7 @@ at 2×. Open an image at full size to see the edges of the wings and the palm le
 - F3 starts any of 44 stages, including 16 bonus rooms. Try Half speed or Auto sprint.
   No damage still allows pits and crushing. Cheats last for the current session.
 - The best-tested setup is **Medium, DOS behavior, Original playfield**. Automated runs
-  reach the credits with both heroes on PC and paired data. The 16:9 playfield is experimental and can affect
+  reach the credits with both heroes on PC, standalone cartridge and paired data. The 16:9 playfield is experimental and can affect
   spawns. SNES behavior approximates selected movement and event mechanics.
 
 For source builds, command-line options, testing and releases, see the

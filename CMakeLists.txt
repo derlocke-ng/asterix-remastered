@@ -64,6 +64,7 @@ add_library(aocore STATIC
   src/cartridge.c
   src/romsprites.c
   src/romrules.c
+  src/romintro.c
   src/romui.c
   src/lbm.c
   src/level.c
@@ -133,6 +134,10 @@ if(BUILD_TESTING)
       endif()
     endforeach()
   endif()
+  if(EXISTS "${ASTERIX_TEST_DATA}" OR EXISTS "${ASTERIX_TEST_ROM}")
+    add_executable(campaign tests/campaign.c)
+    target_link_libraries(campaign PRIVATE aocore)
+  endif()
   if(EXISTS "${ASTERIX_TEST_ROM}")
     add_executable(cartridge_test tests/cartridge.c)
     target_link_libraries(cartridge_test PRIVATE aocore)
@@ -142,13 +147,12 @@ if(BUILD_TESTING)
     add_executable(rom_audio_test tests/romaudio.c)
     target_link_libraries(rom_audio_test PRIVATE aofront)
     add_test(NAME rom_audio COMMAND rom_audio_test "${ASTERIX_TEST_ROM}")
-    set_tests_properties(rom_only rom_only_saves rom_audio PROPERTIES TIMEOUT 90
+    add_test(NAME rom_only_campaign COMMAND campaign "${ASTERIX_TEST_ROM}")
+    set_tests_properties(rom_only rom_only_saves rom_audio rom_only_campaign PROPERTIES TIMEOUT 90
       WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/rom-only"
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;AO_TEST_PREFS=${CMAKE_CURRENT_BINARY_DIR}/test-save-rom;AO_PC_DATA=")
   endif()
   if(EXISTS "${ASTERIX_TEST_DATA}")
-    add_executable(campaign tests/campaign.c)
-    target_link_libraries(campaign PRIVATE aocore)
     add_test(NAME saves COMMAND save_test "${ASTERIX_TEST_DATA}")
     set_tests_properties(saves PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;AO_TEST_PREFS=${CMAKE_CURRENT_BINARY_DIR}/test-save;XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/test-config")
     add_executable(practice_test tests/practice.c)
@@ -177,7 +181,7 @@ if(BUILD_TESTING)
 endif()
 
 # A small OFL type atlas keeps the launcher self-contained, including before
-# the first run. See ui/OFL.txt for the Montserrat license.
+# the first run. See ui/OFL.txt for the Bangers and DM Sans licenses.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ui/text.bin)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/ui/text.bin" AO_FONT HEX)
 string(REGEX REPLACE "(..)" "0x\\1," AO_FONT "${AO_FONT}")

@@ -38,7 +38,7 @@ int text_width(Font font, const char *str) {
 }
 
 void label(Font font, int x, int middle, u32 c, const char *str) {
-    static const int baseline[] = {5, 6, 8, 5};
+    static const int baseline[] = {5, 6, 9, 8};
     SDL_SetTextureColorMod(atlas, c >> 16, c >> 8, c);
     while (*str) {
         int i = glyph(&str);
@@ -153,52 +153,20 @@ static void horizon(void) {
     pine(468, 88, 65, 0x10182c);
 }
 
-static void logo(void) {
-    /* Block lettering, with a one-pixel bevel and a deep ink outline. */
-    static const u8 letters[][7] = {
-        {14, 17, 17, 31, 17, 17, 17}, {15, 16, 16, 14, 1, 1, 30},   {31, 4, 4, 4, 4, 4, 4},
-        {31, 16, 16, 30, 16, 16, 31}, {30, 17, 17, 30, 20, 18, 17}, {7, 2, 2, 2, 2, 2, 7},
-        {17, 17, 10, 4, 10, 17, 17},  {12, 18, 20, 8, 21, 18, 13},  {14, 17, 17, 17, 17, 17, 14},
-        {30, 17, 17, 30, 17, 17, 30}, {16, 16, 16, 16, 16, 16, 31}};
-    static const char alphabet[] = "ASTERIX&OBL";
-    for (int pass = 0; pass < 3; pass++) {
-        int x = 29;
-        for (const char *s = "ASTERIX & OBELIX"; *s; s++) {
-            if (*s == ' ') {
-                x += 6;
-                continue;
-            }
-            int id = (int)(strchr(alphabet, *s) - alphabet);
-            int width = *s == 'I' ? 3 : 5;
-            for (int y = 0; y < 7; y++)
-                for (int j = 0; j < width; j++) {
-                    if (!(letters[id][y] & (1 << (width - 1 - j)))) continue;
-                    int px = x + j * 3 + (6 - y) / 3, py = 26 + y * 4;
-                    if (!pass)
-                        rect(px - 2, py - 2, 9, 12, 0x15132d);
-                    else if (pass == 1)
-                        rect(px, py + 3, 5, 4, 0xc33c28);
-                    else {
-                        u32 c = *s == '&' ? 0xfffaf0 : blend(0xffed87, 0xff9a22, y, 6);
-                        rect(px, py, 5, 4, c);
-                        if (!y) rect(px, py, 5, 1, 0xfff8d1);
-                    }
-                }
-            x += width * 3 + 5;
-        }
-    }
-}
+/* Glyphs occupy the first 896 rows. The website wordmark occupies four
+ * full-resolution alpha masks underneath, in tools/launcher_font.py. */
+enum { GLYPH_H = 896, MARK_H = 160, ATLAS_H = GLYPH_H + 4 * MARK_H };
 
 bool art_init(SDL_Renderer *renderer) {
     ren = renderer;
-    uLongf len = sizeof advance + 1024 * 896;
+    uLongf len = sizeof advance + 1024 * ATLAS_H;
     u8 *data = xmalloc(len);
-    bool ok = uncompress(data, &len, masks, sizeof masks) == Z_OK && len == sizeof advance + 1024 * 896;
+    bool ok = uncompress(data, &len, masks, sizeof masks) == Z_OK && len == sizeof advance + 1024 * ATLAS_H;
     if (ok) {
         memcpy(advance, data, sizeof advance);
-        SDL_Surface *s = SDL_CreateSurface(1024, 896, SDL_PIXELFORMAT_ARGB8888);
+        SDL_Surface *s = SDL_CreateSurface(1024, ATLAS_H, SDL_PIXELFORMAT_ARGB8888);
         if (s) {
-            for (int i = 0; i < 1024 * 896; i++)
+            for (int i = 0; i < 1024 * ATLAS_H; i++)
                 ((u32 *)s->pixels)[i] = 0xffffffu | ((u32)data[sizeof advance + i] << 24);
             atlas = SDL_CreateTextureFromSurface(ren, s);
             SDL_DestroySurface(s);
@@ -209,7 +177,6 @@ bool art_init(SDL_Renderer *renderer) {
     if (!sky || !atlas || !SDL_SetRenderTarget(ren, sky)) return false;
     SDL_SetTextureScaleMode(sky, SDL_SCALEMODE_NEAREST);
     horizon();
-    logo();
     SDL_SetRenderTarget(ren, NULL);
     return true;
 }
@@ -217,9 +184,14 @@ bool art_init(SDL_Renderer *renderer) {
 void landscape(void) {
     SDL_FRect dst = {0, 0, 1000, 192};
     SDL_RenderTexture(ren, sky, NULL, &dst);
-    rect(139, 144, 63, 2, 0xf4b94f);
-    rect(438, 144, 63, 2, 0xf4b94f);
-    centered(BOLD, 320, 145, 0xfff3d9, "R E M A S T E R E D");
+    static const u32 colors[] = {0x131d32, 0xffdc38, 0xfff8e7, 0xff4934};
+    SDL_FRect mark = {40, 25, 576, 154};
+    for (int i = 0; i < 4; i++) {
+        SDL_FRect mask = {0, GLYPH_H + i * MARK_H, 600, MARK_H};
+        u32 c = colors[i];
+        SDL_SetTextureColorMod(atlas, c >> 16, c >> 8, c);
+        SDL_RenderTextureRotated(ren, atlas, &mask, &mark, -4, NULL, SDL_FLIP_NONE);
+    }
 }
 
 void art_free(void) {

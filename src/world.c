@@ -188,7 +188,24 @@ static void begin(World *w) {
 const char *world_level_title(const World *w, int level) {
     /* 0x432000: per language a table of the names (for the level card) */
     if (level < 0 || level > 0x14) return "";
-    if(rom_only(w->assets))return level_exe_name(level);
+    if (rom_only(w->assets)) {
+        const u8 *base = w->assets->rom + 0x4d0e;
+        const u8 *names = base + rd16le(base + w->game.language * 2);
+        const u8 *name = base + rd16le(names + (level + 1) * 2);
+        /* Transliterate the cartridge's umlauts for the small overlay font. */
+        static char label[32];
+        int i = 0;
+        for (int j = 0; name[j] && i < 30; j++) {
+            u8 c = name[j];
+            if (c == '#' || c == '%' || c == '&') {
+                label[i++] = c == '#' ? 'A' : c == '%' ? 'O' : 'U';
+                c = 'E';
+            }
+            label[i++] = c == '/' ? 'N' : c;
+        }
+        label[i] = 0;
+        return label;
+    }
     u32 tab = (u32)exe_i32(w->ent, 0x432000u + (u32)w->game.language * 4);
     u32 str = (u32)exe_i32(w->ent, tab + (u32)level * 4);
     static char buf[64];
@@ -505,6 +522,21 @@ static u32 next_frame(const World *w) {
     return (u32)w->frameOffset + (2 * w->levelTick + (u32)w->framePhase) / 3;
 }
 
+int world_timer_display(World *w) {
+    /* The PC HUD uses 340 even though the bonus uses 336. */
+    return w->timer / (world_player(w)->snes ? 336 : 340);
+}
+
+static bool countdown_tick(const Player *p, u32 tick) {
+    if (!p->snes) return true;
+    /* PAL WRAM $1075 counts down at 50.007 Hz, one displayed unit per
+     * 200 PAL frames. Retain the common 336-unit save/bonus scale. With
+     * 1.5 logic ticks per 1193182/19800 Hz frame this is 0.92941 per tick.
+     * Derive phase from the simulation clock so rewinding reproduces it. */
+    const u32 rate = 92941, scale = 100000;
+    return ((uint64_t)tick * rate % scale) < rate;
+}
+
 void world_tick(World *w, u16 input) {
     w->player.sounds = w->ast.sounds = 0;
     Player *p = world_player(w);
@@ -586,7 +618,8 @@ void world_tick(World *w, u16 input) {
     }
     /* level timer (frozen by GAMES, RUNNING, SAUT and RUGBY: 0x42cfdc) */
     bool frozen = w->game.oly.timerFrozen;
-    if (!frozen && !w->freezeClock && w->timer != 0 && --w->timer == 0) w->timer = game_timeout(&w->game, p);
+    if (!frozen && !w->freezeClock && w->timer != 0 && countdown_tick(p, w->levelTick) && --w->timer == 0)
+        w->timer = game_timeout(&w->game, p);
 }
 
 /* FUN_00413d14: one player's sprite. The key is his feet's y, but while he

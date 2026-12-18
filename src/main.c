@@ -564,8 +564,10 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
     Screens ui;
     screens_init(&ui, &g_w);
     if (opt.menu && g_play) {
-        screens_title(&ui);
-        if (prefs->practice.coop) screens_key(&ui, UI_OK);
+        if (prefs->practice.coop) {
+            screens_title(&ui);
+            screens_key(&ui, UI_OK);
+        } else screens_startup(&ui);
     }
 
     ViewLayers flags = {.showBg = (opt.layers & 1) != 0,
@@ -707,6 +709,7 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
                     history_reset(&history);
                     prefs->practice.coop = g_w.coop;
                     ui.character = g_w.game.character;
+                    ui.language = g_w.game.language;
                     ui.difficulty = g_difficulty = g_w.difficulty;
                     screens_play(&ui);
                     flags = gameLayers;
@@ -782,6 +785,7 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
             g_difficulty = ui.difficulty;
             if (!practice_start(&g_w, practice->jump, g_difficulty, ui.character))
                 die("Could not load level");
+            if (rom_only(&assets)) g_w.game.language = ui.language;
             practice->jump = -1;
             prefs->waitRelease = true;
             screens_play(&ui);
@@ -842,6 +846,7 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
                 g_difficulty = ui.difficulty;
                 if (!practice_start(&g_w, ui.startLevel, g_difficulty, ui.character))
                     die("could not start game");
+                if (rom_only(&assets)) g_w.game.language = ui.language;
                 world_player(&g_w)->immortal = practice->enabled[NO_DAMAGE];
             } else if (!start_level())
                 die("could not load level %d", g_w.game.nextLevel);

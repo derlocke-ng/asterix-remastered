@@ -11,10 +11,11 @@ void cartridge_palette(BasePalette *bp, const u8 *rom) {
     for (size_t i = 3; i < 3 + sizeof ui; i++)
         bp->pal6[i] = bp->actend8[i] >> 2;
     static const unsigned palettes[] = {0x17cb8d, 0x17cb6b, 0x17d20f,    0x17da6d,
-                                        0x17d077, 0x17d275, 0x17dbbf + 2};
-    for (int k = 0; k < 7; k++)
+                                        0x17d077, 0x17d275, 0x17dbbf + 2, 0x17cebd};
+    for (int k = 0; k <= 7; k++)
         for (int i = 0; i < 16; i++) {
-            int idx = 144 + k * 16 + i;
+            if (k == 7 && !i) continue;
+            int idx = k == 7 ? rom_hud_index(i) : 144 + k * 16 + i;
             u16 color = rd16le(rom + palettes[k] + 2 * i);
             for (int c = 0; c < 3; c++) {
                 u8 component = (color >> (c * 5)) & 31;
@@ -32,16 +33,16 @@ typedef struct {
 } MotionFrames;
 static const MotionFrames hero_frames[2][45] = {
     {
-        {7, {1, 1, 1, 4, 5, 7, 7}},                                     /* OSTAND */
+        {8, {1, 4, 5, 6, 7, 8, 2, 3}},                                     /* OSTAND */
         {8, {50, 51, 52, 53, 54, 55, 56, 57}},                          /* OWALK */
         {8, {58, 59, 60, 61, 62, 63, 64, 65}},                          /* ORUN */
         {4, {177, 178, 179, 180}},                                      /* OBEHIT */
-        {4, {88, 89, 90, 90}},                                          /* OCROUCH */
+        {4, {88, 89, 90, 91}},                                          /* OCROUCH */
         {6, {112, 113, 114, 115, 116, 117}},                            /* OJUMP1 */
         {2, {130, 131}},                                                /* OJUMP2 */
         {6, {181, 182, 183, 184, 185, 186}},                            /* ODEATH */
         {5, {189, 134, 135, 127, 133}},                                 /* OJUMPS */
-        {7, {5, 136, 137, 138, 139, 4, 188}},                           /* OPUNCHG */
+        {7, {136, 137, 138, 139, 5, 4, 1}},                           /* OPUNCHG */
         {6, {74, 75, 76, 77, 78, 79}},                                  /* OSKID */
         {3, {75, 76, 124}},                                             /* OTURN */
         {8, {263, 264, 265, 266, 267, 268, 269, 270}},                  /* OEFFECT1 */
@@ -70,16 +71,16 @@ static const MotionFrames hero_frames[2][45] = {
         {2, {197, 233}},                                                /* OSQUASH */
         {6, {208, 210, 209, 209, 210, 210}},                            /* OSTDPASS */
         {8, {192, 215, 216, 217, 218, 219, 220, 221}},                  /* OTRIP1 */
-        {8, {188, 188, 188, 6, 7, 7, 6, 6}},                            /* OWAIT1 */
+        {8, {4, 5, 6, 7, 8, 7, 6, 5}},                            /* OWAIT1 */
         {8, {188, 22, 23, 24, 25, 26, 6, 7}},                           /* OWAIT2 */
         {4, {188, 22, 34, 35}},                                         /* OWAIT3 */
-        {12, {251, 156, 249, 250, 251, 252, 253, 254, 39, 40, 24, 23}}, /* OWAIT4A */
-        {12, {49, 48, 48, 25, 25, 22, 188, 5, 4, 1, 1, 1}},             /* OWAIT4B */
+        {12, {1, 4, 5, 22, 39, 40, 40, 40, 40, 39, 5, 4}}, /* OWAIT4A */
+        {12, {22, 23, 24, 25, 26, 25, 23, 22, 5, 4, 1, 1}},             /* OWAIT4B */
         {4, {119, 120, 121, 119}},                                      /* OLAND */
         {7, {226, 227, 228, 229, 230, 231, 232}},                       /* OBOAT */
     },
     {
-        {9, {1, 4, 5, 4, 6, 7, 1, 1, 1}},               /* ASTAND */
+        {5, {1, 8, 9, 3, 2}},               /* ASTAND */
         {10, {30, 31, 32, 33, 34, 35, 36, 37, 38, 39}}, /* AWALK */
         {8, {40, 41, 42, 43, 44, 45, 46, 47}},          /* ARUN */
         {3, {165, 166, 167}},                           /* ABEHIT */
@@ -99,7 +100,7 @@ static const MotionFrames hero_frames[2][45] = {
         {8, {142, 143, 144, 145, 146, 147, 148, 149}},  /* AMPUNCHG */
         {5, {122, 123, 124, 125, 126}},                 /* APUNCHA */
         {4, {141, 133, 134, 135}},                      /* ASPUNCHA */
-        {4, {141, 133, 134, 135}},                      /* ASPUNCHG */
+        {4, {132, 133, 134, 135}},                      /* ASPUNCHG */
         {8, {48, 49, 50, 51, 52, 53, 54, 55}},          /* ABALLRUN */
         {6, {186, 187, 188, 189, 190, 191}},            /* ABTRY */
         {8, {80, 81, 82, 83, 80, 81, 82, 83}},          /* ACLIMB1 */
@@ -118,16 +119,16 @@ static const MotionFrames hero_frames[2][45] = {
         {3, {203, 204, 10}},                            /* ASTDPASS */
         {8, {207, 208, 209, 210, 211, 212, 213, 214}},  /* ATRIP1 */
         {2, {1, 1}},                                    /* AWAIT1 */
-        {4, {4, 23, 18, 35}},                           /* AWAIT2 */
+        {4, {8, 9, 8, 1}},                           /* AWAIT2 */
         {2, {22, 23}},                                  /* AWAIT3 */
-        {4, {71, 183, 22, 29}},                         /* AWAIT4A */
-        {10, {18, 28, 1, 1, 1, 18, 8, 9, 20, 21}},      /* AWAIT4B */
+        {4, {8, 20, 21, 20}},                         /* AWAIT4A */
+        {10, {1, 4, 5, 6, 7, 6, 5, 4, 1, 1}},      /* AWAIT4B */
         {4, {116, 117, 118, 116}},                      /* ALAND */
         {7, {217, 218, 219, 220, 221, 222, 223}},       /* ABOAT */
     },
 };
 
-static u8 pixel(const u8 *tile, int x, int y) {
+u8 rom_pixel(const u8 *tile, int x, int y) {
     const u8 *row = tile + 2 * y;
     int k = 7 - x;
     return ((row[0] >> k) & 1) | (((row[1] >> k) & 1) << 1) | (((row[16] >> k) & 1) << 2) |
@@ -167,7 +168,7 @@ bool rom_hero_bank(SprBank *bank, const u8 *rom, int hero, int action) {
                 int x0 = j % cols * 16 + (part & 1) * 8, y0 = j / cols * 16 + (part / 2) * 8;
                 for (int y = 0; y < 8; y++)
                     for (int x = 0; x < 8; x++) {
-                        u8 v = pixel(rom + a, x, y);
+                        u8 v = rom_pixel(rom + a, x, y);
                         if (v) out[(y0 + y) * dim + x0 + x] = 144 + hero * 16 + v;
                     }
             }
@@ -222,12 +223,33 @@ static bool object_render(u8 *out, int width, int height, const Blob *src, int f
                 int dx = x0 + x, dy = y0 + y;
                 if ((unsigned)dx >= (unsigned)width || (unsigned)dy >= (unsigned)height) continue;
                 int u = (flags & 64) ? dim - 1 - x : x, v = (flags & 128) ? dim - 1 - y : y;
-                u8 c = pixel(src->data + start + 32 * (u / 8 + 2 * (v / 8)), u & 7, v & 7);
+                u8 c = rom_pixel(src->data + start + 32 * (u / 8 + 2 * (v / 8)), u & 7, v & 7);
                 if (c) out[dy * width + dx] = map[c];
             }
     }
     return true;
 }
+/* Presentation screens own their palettes. Keep the object's original
+ * indices instead of finding approximate colours in the gameplay palette. */
+bool rom_scene_bank(SprBank *b, const u8 *rom, int object, int base) {
+    const u8 *ref = rom + 0x9511 + object * 16;
+    size_t addr = object_ptr(ref);
+    if (!addr || addr > CARTRIDGE_SIZE - 18) return false;
+    size_t raw = CARTRIDGE_SIZE - addr;
+    Blob src = cartridge_resource(rom, addr, raw < 32768 ? raw : 32768);
+    if (!src.size || !src.data[0] || src.data[0] > 64) {
+        free(src.data);
+        return false;
+    }
+    u8 map[16];
+    for (int i = 0; i < 16; i++) map[i] = base + i;
+    indexed_bank(b, src.data[0], 96, 64);
+    for (int i = 0; i < b->numFrames; i++)
+        object_render(b->data + b->frames[i].offset, 96, 64, &src, i, map);
+    free(src.data);
+    return true;
+}
+
 typedef struct {
     int count;
     u16 pose[40];

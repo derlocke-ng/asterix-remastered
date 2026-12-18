@@ -69,9 +69,33 @@ deflated ZIP entries. Extract nested ISOs first. The tested European OBELIX
 cartridge has a 1.5 MiB payload with CRC32 `83af6152`. A 512-byte copier header
 is optional. To enable paired mode, supply the PC companion with `--pc-data` or `AO_PC_DATA`.
 
-ROM-only play uses a custom menu, HUD and cartridge sprite decoder with the
-shared PC-derived simulation. All 44 stages have startup checks with both heroes.
-The PC route recording diverged on the Crossing when played with ROM data alone.
+The `rom_only_campaign` test starts at the legal screen, chooses a flag and drives
+both heroes through the credits on Medium with DOS movement at 320×200. It also
+checks all 16 bonus rooms, the ten-star route, potion, hurdles, bank and prison.
+The separate `rom_only` test starts all 44 stages with both heroes using SNES
+behavior. Full campaign coverage with that movement profile is still pending.
+
+### Comparing the PAL cartridge with Snes9x
+
+The optional Linux reference tool runs separately from the port. Supply a built
+Snes9x libretro directory containing `libretro.h` and `snes9x_libretro.so`, plus
+a native build directory containing `libaocore.a`. Run in a private scratch folder
+because this writes PPM captures. The dash selects cartridge-only data.
+
+```sh
+/path/to/tests/snes/run.sh /path/to/build /path/to/snes9x/libretro "/path/to/game.sfc" -
+```
+
+The check compares the opening HUD pixels, jump heights, braking distance,
+crate hits at 46 approach positions and five countdown intervals for each hero.
+The PAL timer drops one displayed unit per 200 frames, about four seconds.
+DOS movement retains the PC clock. DOS differences are diagnostic.
+The extra captures show the potion and scoring sequence for visual inspection.
+
+`src/romintro.c` decodes the European release’s tile maps, palettes and text.
+The 60 Hz native screen clock drives the reconstructed forest chase and score
+counters. `game_level_ended` remains responsible for awarding points and lives.
+The launcher, practice menu, credits and some story layouts remain custom.
 
 ## Cartridge audio
 
@@ -99,7 +123,9 @@ sports cues still need comparison. Keep ROM files and audio dumps private.
   in memory. Disk saves omit runtime pointers and reload the room before restoring state.
   Increment the save format when changing serialized field meanings or order. Treat these
   as local files with build and data compatibility constraints.
-- `ui/text.bin` contains the Montserrat font atlas embedded by CMake. See [OFL.txt](../ui/OFL.txt).
+- `ui/text.bin` contains Bangers and DM Sans masks, embedded by CMake. See [OFL.txt](../ui/OFL.txt).
+  To regenerate them, run `python3 tools/launcher_font.py /path/to/main/docs/site`
+  with a Pillow build that supports WOFF2 and variable fonts.
 
 ## Releases
 
@@ -108,7 +134,7 @@ Run the local game tests before pushing to main. The workflow builds on Ubuntu,
 tests the Linux AppImage, and launches the Windows ZIP's executable on Windows.
 Pull requests only build and test. On main, a version without a tag publishes
 `v<VERSION>` at the tested commit. For a prerelease, push a branch named `preview/v<VERSION>` with a suffixed
-version such as `preview/v0.2.0-dev.2`. The workflow requires a matching branch and
+version such as `preview/v0.2.0-dev.3`. The workflow requires a matching branch and
 version. It builds and signs the APK on a separate runner, checks the packages
 and publishes the tested commit as a prerelease. Existing tags
 are skipped. A manual run on main can retry a failed build.

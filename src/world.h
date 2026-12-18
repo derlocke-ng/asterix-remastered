@@ -105,6 +105,7 @@ const char *world_level_title(const World *w, int level);
 
 /* One logic tick: camera, player, entities + spawning, level timer. */
 void world_tick(World *w, u16 input);
+int world_timer_display(World *w);
 
 /* Advance one logic tick on the built-in DOS clock, including the frame
  * callbacks below. A second tick is due in this frame while drawPending.
