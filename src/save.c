@@ -1,4 +1,5 @@
 #include "save.h"
+#include "cartridge.h"
 #include "frontend.h"
 #include <zlib.h>
 
@@ -15,20 +16,20 @@ static u32 layout(void) {
                          offsetof(World, game), offsetof(Player, anim), offsetof(EntitySim, game)};
     return crc32(0, (const u8 *)sizes, sizeof sizes);
 }
-static char *filename(bool cart, int slot) {
+static char *filename(SaveSource cart, int slot) {
     if (slot < 1 || slot > SAVE_SLOTS) return NULL;
     const char *test = getenv("AO_TEST_PREFS");
     if (test && *test) {
         char *out = NULL;
-        if (SDL_CreateDirectory(test)) SDL_asprintf(&out, "%s/%s-%d.sav", test, cart ? "snes" : "pc", slot);
+        if (SDL_CreateDirectory(test)) SDL_asprintf(&out, "%s/%s-%d.sav", test, save_prefix(cart), slot);
         return out;
     }
     char *dir = SDL_GetPrefPath("AsterixRemastered", "Launcher"), *path = NULL;
-    if (dir) SDL_asprintf(&path, "%s%s-%d.sav", dir, cart ? "snes" : "pc", slot);
+    if (dir) SDL_asprintf(&path, "%s%s-%d.sav", dir, save_prefix(cart), slot);
     SDL_free(dir);
     return path;
 }
-static Header *read_slot(bool cart, int slot, SaveInfo *info) {
+static Header *read_slot(SaveSource cart, int slot, SaveInfo *info) {
     char *path = filename(cart, slot);
     SDL_PathInfo file;
     if (!path || !SDL_GetPathInfo(path, &file)) {
@@ -63,12 +64,12 @@ static Header *read_slot(bool cart, int slot, SaveInfo *info) {
     info->behavior = h->behavior;
     return h;
 }
-SaveInfo save_info(bool cartridge, int slot) {
+SaveInfo save_info(SaveSource cartridge, int slot) {
     SaveInfo info = {0};
     SDL_free(read_slot(cartridge, slot, &info));
     return info;
 }
-int save_latest(bool cartridge) {
+int save_latest(SaveSource cartridge) {
     int best = 0;
     int64_t time = 0;
     for (int i = 1; i <= SAVE_SLOTS; i++) {
@@ -82,6 +83,7 @@ int save_latest(bool cartridge) {
 }
 
 static u32 data_crc(const World *w) {
+    if (rom_only(w->assets)) return crc32(0, w->assets->rom, CARTRIDGE_SIZE);
     const Epf *epf = &w->assets->epf;
     u32 crc = crc32(0, w->ent->exeData, (uInt)w->ent->exeDataSize);
     if (w->assets->haveEpf) crc = crc32(crc, epf->data, (uInt)epf->size);
@@ -93,7 +95,7 @@ bool save_write(World *w, int slot, int behavior) {
         return false;
     size_t n = world_snapshot(w, NULL, false);
     if (!n || n > LIMIT - sizeof(Header)) return false;
-    bool cart = w->assets->rom != NULL;
+    SaveSource cart = save_source(w->assets);
     char *path = filename(cart, slot), *temp = NULL;
     if (!path || SDL_asprintf(&temp, "%s.tmp", path) < 0) {
         SDL_free(path);
@@ -152,7 +154,7 @@ static bool consistent(const World *w, const SaveInfo *s) {
  * tables keeps mutable animation scripts in the active game untouched on error. */
 bool save_restore(World *w, int slot, int *behavior) {
     SaveInfo info = {0};
-    Header *h = read_slot(w->assets->rom != NULL, slot, &info);
+    Header *h = read_slot(save_source(w->assets), slot, &info);
     if (!h || h->dataCRC != data_crc(w) || w->fbW != info.width || w->fbH != info.height) {
         SDL_free(h);
         return false;
@@ -180,7 +182,7 @@ bool save_restore(World *w, int slot, int *behavior) {
         w->sim.game = &w->game;
         w->sim.draw = &w->draw;
         w->sim.obe = &w->player;
-        w->sim.ast = w->game.level == 4 ? &w->ast : NULL;
+        w->sim.ast = w->game.level == 4 || world_dual(w) ? &w->ast : NULL;
         *behavior = info.behavior;
     } else {
         world_free(next);

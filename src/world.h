@@ -54,6 +54,8 @@ typedef struct World {
     u32 frame0;        /* ... during the level's first tick */
     u32 levelTick;     /* logic ticks since the level started */
     bool extFrame;     /* `frame` is set by the caller before each tick */
+    bool coop;
+    u16 partnerInput;
     int framePhase, frameOffset;
     int ghostPrevX;    /* see EntitySim.ghostPrevX */
     int introState;    /* 0x432210: 0 none, 1 holding, 2 sliding off */
@@ -82,6 +84,9 @@ typedef struct World {
     bool loaded;
 } World;
 
+bool world_dual(const World *w);
+void world_join(World *w);
+static inline Player *world_partner(World *w) {return w->game.character?&w->player:&w->ast;}
 static inline Player *world_player(World *w) { return w->game.character ? &w->ast : &w->player; }
 
 /* Load `levelName` and start a new game there. */

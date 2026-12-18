@@ -86,6 +86,33 @@ static void load_targets(World *w) {
     }
 }
 
+/* Shared camera. Special events that script a single contestant or vehicle
+ * accept both controllers on the lead hero. Normal rooms and rugby give
+ * each player a separate body and collision pass. */
+bool world_dual(const World *w) {
+    int level=w->game.level;
+    return w->coop && level!=1 && level!=12 && level!=20 && !(level>=25 && level<=27);
+}
+static void place_partner(World *w){
+    Player *other=world_partner(w), *lead=world_player(w);
+    other->absent=false;
+    int x=lead->x>>16;
+    int side=x-w->camX>48?-1:1;
+    player_spawn(other,x+side*24,lead->y>>16,w->game.level,w->game.prevLevel);
+    other->platDelta=100;
+    w->sim.ast=&w->ast;
+}
+void world_join(World *w){
+    if(w->coop)return;
+    w->coop=true;
+    Player *p=world_partner(w);
+    p->health=40;
+    p->lives=3;
+    if(world_dual(w)){
+        place_partner(w);
+        if(w->game.level==4)rugby_level_start(&w->game,&w->player,&w->ast);
+    }
+}
 static void begin(World *w) {
     int x, y;
     game_begin_level(&w->game, w->lvEnt.spawnX, w->lvEnt.spawnY, &x, &y);
@@ -120,6 +147,7 @@ static void begin(World *w) {
     w->sim.draw = &w->draw;
     draw_clear(&w->draw);
     w->drawPending = false;
+    if(world_dual(w))place_partner(w);
     if (w->game.level == 4) { /* FUN_00414f50 */
         rugby_level_start(&w->game, &w->player, &w->ast);
         w->sim.ast = &w->ast;
@@ -160,6 +188,7 @@ static void begin(World *w) {
 const char *world_level_title(const World *w, int level) {
     /* 0x432000: per language a table of the names (for the level card) */
     if (level < 0 || level > 0x14) return "";
+    if(rom_only(w->assets))return level_exe_name(level);
     u32 tab = (u32)exe_i32(w->ent, 0x432000u + (u32)w->game.language * 4);
     u32 str = (u32)exe_i32(w->ent, tab + (u32)level * 4);
     static char buf[64];
@@ -201,7 +230,7 @@ bool world_init_as(World *w, const Assets *a, const BasePalette *bp, EntityTable
     w->assets = a;
     w->basePal = bp;
     w->dac = *bp;
-    menu_palette(w);
+    if (!rom_only(a)) menu_palette(w);
     w->ent = ent;
     w->fbW = fbW;
     w->fbH = fbH;
@@ -360,6 +389,10 @@ static void rugby_players(World *w, u16 input) {
     bool swap = (r->swapKeys != r->swapCtl) != (r->choice != 0);
     w->player.input = swap ? 0 : input;
     w->ast.input = swap ? input : 0;
+    if(w->coop){
+        world_player(w)->input=input;
+        world_partner(w)->input=w->partnerInput;
+    }
     if (w->inputOverride[0] >= 0) w->ast.input = (u16)w->inputOverride[0];
     if (w->inputOverride[1] >= 0) w->player.input = (u16)w->inputOverride[1];
     w->game.timer = w->timer;
@@ -399,6 +432,21 @@ static void players_update(World *w, u16 input) {
         player_tick(p, &w->lv, w->camX, w->camY, w->fbW);
     }
     if (w->numLogged < 2) w->logged[w->numLogged++] = *p; /* the logger sits before player_update's last call */
+    if(world_dual(w)){
+        Player *other=world_partner(w);
+        other->input=w->introState?input:w->partnerInput;
+        other->frameCounter=w->frame;
+        int x=(other->x>>16)-w->camX;
+        int y=(other->y>>16)-w->camY;
+        bool lost=other->outOfPlay==3;
+        if(lost || x < -24 || x>w->fbW+24 || y>w->fbH+64 || y < -96){
+            if(lost && other->lives>0)other->lives--;
+            int coins=other->coins, items=other->items, stars=other->stars;
+            place_partner(w);
+            other->coins=coins; other->items=items; other->stars=stars;
+            other->hurtTimer=60;
+        }else player_tick(other,&w->lv,w->camX,w->camY,w->fbW);
+    }
     game_check_exit(&w->game, p, w->lv.widthPx); /* FUN_0040edbc */
 }
 
@@ -406,6 +454,7 @@ static void players_update(World *w, u16 input) {
  * font, slot 0x2d) under it; sliding off, the dust where it set off
  * (BONUS.SPR, slot 0x33; table 0x432278: dx, dy, frame | mirror) */
 static void level_card(World *w) {
+    if (rom_only(w->assets)) return;
     int lang = w->game.language, level = w->game.level, y = w->introY;
     int d1 = level / 10, d2 = level % 10;
     if (d1 == 0) {
@@ -461,6 +510,7 @@ void world_tick(World *w, u16 input) {
     Player *p = world_player(w);
     int lv = w->game.level;
     w->lv.patHold = lv == 4 && w->game.rugby.crowdQuiet; /* (0x42dd04 is cleared at each level start) */
+    if(world_dual(w)) w->ast.platDelta=100;
     /* A second presentation of the same DOS frame must keep the kick meter. */
     if (lv == 4 && !w->drawPending) w->game.rugby.kickShown = -1;
     draw_clear(&w->draw); /* (each pass of the tick loop starts the lists afresh) */
@@ -531,7 +581,7 @@ void world_tick(World *w, u16 input) {
     if (w->introState == 0 && !(lv == 0x17 && w->introTimer != 0)) {
         players_update(w, input);
         /* In RUGBY the entity handlers expect Obelix here and Asterix in sim.ast. */
-        entsim_tick(&w->sim, &w->lvEnt, w->ent, &w->lv, lv == 4 ? &w->player : p, w->camX, w->camY);
+        entsim_tick(&w->sim, &w->lvEnt, w->ent, &w->lv, lv == 4 || world_dual(w) ? &w->player : p, w->camX, w->camY);
         w->entTicked = true;
     }
     /* level timer (frozen by GAMES, RUNNING, SAUT and RUGBY: 0x42cfdc) */

@@ -1,4 +1,6 @@
 #include "screens.h"
+#include "romui.h"
+#include "practice.h"
 
 /* Fixed menu sprite slots loaded by FUN_00417047. */
 enum { LOGO = 2, GOLD, DARK, FACE, ACT_END, SCROLL, PEOPLE, DOG, LIGHT, LETTERS, NAMES, PLAYERS, TITLES,
@@ -12,6 +14,7 @@ void screens_init(Screens *s, const World *w) {
     s->difficulty = w->difficulty;
     s->character = w->game.character;
     fb_init(&s->page, 320, 200);
+    if(rom_only(w->assets)){rom_menu_init(s);return;}
     static const char *const files[] = {
         "INTROSPR.SPR", "SFONT2.SPR", "DARKFONT.SPR", "PASSFACE.SPR", "ACTEND.SPR",
         "SCROLL.SPR", "PEOPLE.SPR", "IDEFENDX.SPR", "LITEFONT.SPR", "MIDFONT.SPR",
@@ -33,6 +36,7 @@ static u8 byte_at(const Screens *s, u32 va) { return exe_u8(s->tables, va); }
 /* FUN_00415e04 / FUN_00420e51. An English four-face password is indexed
  * by the act just finished. It starts the following act. */
 static u32 password(const Screens *s, int level) {
+    if (rom_only(s->assets)) return 0;
     if (level < 1 || level > 20) return 0;
     return ptr(s, ptr(s, 0x4437dc) + 4u * (u32)level);
 }
@@ -41,6 +45,7 @@ static void show(Screens *s, Screen screen) {
     s->screen = screen;
     s->age = 0;
     s->pageNo = 0;
+    if (rom_only(s->assets)) return;
     lbm_free(&s->bg);
     const char *file = NULL;
     char name[32];
@@ -74,7 +79,7 @@ static void show(Screens *s, Screen screen) {
 void screens_play(Screens *s) { show(s, PLAY); }
 
 void screens_title(Screens *s) {
-    s->selection = 0;
+    s->selection = s->startLevel = 0;
     show(s, TITLE);
 }
 
@@ -118,7 +123,7 @@ static UiResult advance(Screens *s) {
         if (s->chapter % 4 == 0) { show(s, INTRO); break; }
         goto resume;
     case INTRO: case CAESAR:
-        if (s->pageNo == 0) { s->pageNo++; s->age = 0; break; }
+        if (!rom_only(s->assets) && s->pageNo == 0) { s->pageNo++; s->age = 0; break; }
         if (s->screen == CAESAR) { show(s, THE_END); break; }
         goto resume;
     case GAME_OVER: case THE_END: show(s, CREDITS); break;
@@ -137,12 +142,19 @@ UiResult screens_key(Screens *s, UiKey key) {
         if (key == UI_BACK) return UI_QUIT;
         if (key == UI_UP) s->selection = (s->selection + 3) % 4;
         if (key == UI_DOWN) s->selection = (s->selection + 1) % 4;
+        if (rom_only(s->assets) && s->selection == 1) {
+            if (key == UI_LEFT || key == UI_RIGHT || key == UI_OK) {
+                int i = practice_index(s->startLevel);
+                s->startLevel = practice_levels[(i + (key==UI_LEFT?-1:1) + PRACTICE_COUNT)%PRACTICE_COUNT];
+            }
+            return UI_STAY;
+        }
         if (s->selection == 2 && (key == UI_LEFT || key == UI_RIGHT || key == UI_OK))
             s->difficulty = (s->difficulty + (key == UI_LEFT ? 2 : 1)) % 3;
         if (key != UI_OK) return UI_STAY;
         if (s->selection == 3) return UI_QUIT;
         if (s->selection == 0) {
-            s->startLevel = 0;
+            if (!rom_only(s->assets)) s->startLevel = 0;
             show(s, CHARACTER);
         }
         if (s->selection == 1) {
@@ -152,7 +164,7 @@ UiResult screens_key(Screens *s, UiKey key) {
             show(s, PASSWORD_ENTRY);
         }
     } else if (s->screen == CHARACTER) {
-        if (key == UI_BACK) show(s, s->startLevel ? PASSWORD_ENTRY : TITLE);
+        if (key == UI_BACK) show(s, s->startLevel && !rom_only(s->assets) ? PASSWORD_ENTRY : TITLE);
         else if (key == UI_OK) {
             show(s, PLAY);
             return UI_START;
@@ -346,7 +358,8 @@ static void credits(Screens *s) {
 void screens_render(Screens *s, Framebuffer *fb) {
     fb_clear(&s->page, 0);
     if (s->bg.pixels) render_indexed_image(&s->page, s->bg.pixels, s->bg.width, s->bg.height);
-    switch (s->screen) {
+    if (rom_only(s->assets)) rom_menu_draw(s);
+    else switch (s->screen) {
     case TITLE: case CHARACTER: title(s); break;
     case PASSWORD_ENTRY: case PASSWORD_CARD: password_screen(s); break;
     case TALLY: tally(s); break;

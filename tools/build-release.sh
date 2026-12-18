@@ -49,7 +49,7 @@ test -s "$shot"
 "${ZIG:-zig}" cc -target x86_64-windows-gnu -O2 -s -std=c11 \
     -I"$mingw/include" -I"$z" -I"$build" -Isrc src/*.c \
     "$z"/{inflate,inffast,inftrees,zutil,adler32,crc32,uncompr}.c \
-    "$mingw/lib/libSDL3.dll.a" -Wl,--subsystem,windows -o "$build/asterix.exe"
+    "$mingw/lib/libSDL3.dll.a" -lws2_32 -Wl,--subsystem,windows -o "$build/asterix.exe"
 python3 tools/windows_zip.py "$build/asterix.exe" "$sdl" "$z" "$dist/$win"
 cd "$dist"
 vapp="Asterix-Obelix-$version-x86_64.AppImage"

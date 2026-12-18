@@ -22,11 +22,22 @@ ctest --test-dir build --output-on-failure
 The default checks exercise scaling, the SDL launcher, resizing, filter cycling,
 remapped pause, a virtual controller and input handling without game files.
 
+## Android preview
+
+On Linux x86-64, use JDK 21, CMake, Ninja, Git, Python 3 and the Android SDK.
+Set ANDROID_HOME to the SDK root. Install platform 36, Build Tools 36.0.0 and
+NDK 28.2.13676358. Run `android/build.sh dist/asterix-preview.apk`. The script
+compiles SDL 3.4.18 and the engine for ARM64 and x86-64 and builds the matching
+Java activity. It signs the APK with a development key and checks the signature
+and 16 KiB alignment. Local builds reuse ~/.android/asterix-debug.jks. Keep
+signing keys outside the repository. GitHub builds use a temporary key per run.
+
 ## Local game tests
 
 Keep game files outside the checkout. Supply a PC file to enable the campaign,
-practice, audio, save and launcher integration checks. The optional ROM adds
-paired cartridge campaign and save tests.
+practice, audio, save and launcher integration checks. The optional ROM enables independent cartridge checks and, when PC data is
+available, paired cartridge campaign and save checks. Add
+`-DASTERIX_LOOPBACK_TESTS=ON` to test direct co-op on UDP loopback port 29296.
 
 ```sh
 cmake -S . -B build -DASTERIX_TEST_DATA="/path/to/PC.iso" \
@@ -56,10 +67,15 @@ The PC loader supports flat ISO-9660 data images with 2048-byte sectors, the
 reissue's InstallShield data1.cab, installed game directories and stored or
 deflated ZIP entries. Extract nested ISOs first. The tested European OBELIX
 cartridge has a 1.5 MiB payload with CRC32 `83af6152`. A 512-byte copier header
-is optional. Supply the PC companion with `--pc-data` or `AO_PC_DATA`.
+is optional. To enable paired mode, supply the PC companion with `--pc-data` or `AO_PC_DATA`.
+
+ROM-only play uses a custom menu, HUD and cartridge sprite decoder with the
+shared PC-derived simulation. All 44 stages have startup checks with both heroes.
+The PC route recording diverged on the Crossing when played with ROM data alone.
 
 ## Code map
 
+- `src/touch.c` handles multitouch. `peer.c` exchanges inputs and checks simulation state.
 - `src/assets.c`, `disc.c` and `cartridge.c` load original data. `level.c` and `entity.c` decode it.
 - `world.c` advances the simulation. See `player.c`, `entsim.c`, `game.c`, `olympics.c` and `rugby.c` for rules.
 - `render.c`, `view.c`, `screens.c` and `scale.c` draw the playfield, menus and filters.
@@ -77,7 +93,10 @@ Update [VERSION](../VERSION) with a new version such as `0.1.1` or `0.2.0-rc.1`.
 Run the local game tests before pushing to main. The workflow builds on Ubuntu,
 tests the Linux AppImage, and launches the Windows ZIP's executable on Windows.
 Pull requests only build and test. On main, a version without a tag publishes
-`v<VERSION>` at the tested commit. A suffix creates a prerelease. Existing tags
+`v<VERSION>` at the tested commit. For a prerelease, push a branch named `preview/v<VERSION>` with a suffixed
+version such as `preview/v0.2.0-dev.1`. The workflow requires a matching branch and
+version. It builds and signs the APK on a separate runner, checks the packages
+and publishes the tested commit as a prerelease. Existing tags
 are skipped. A manual run on main can retry a failed build.
 
 For a local package build on Linux, first build a static-SDL Release as above.

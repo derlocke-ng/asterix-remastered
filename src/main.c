@@ -9,6 +9,7 @@
 #include "version.h"
 #include "save.h"
 #include "frontend.h"
+#include "peer.h"
 #include "audio.h"
 #include "scale.h"
 #include "disc.h"
@@ -47,8 +48,10 @@ typedef struct {
     int frames;     /* exit after N frames (0 = run until closed) */
     int camX, camY; /* initial camera override (--cam) */
     bool haveCam;
-    int layers;         /* --layers bitmask: 1 DAV, 2 DFD, 4 MAP, 8 sprites */
-    int preTicks;       /* --ticks N: advance level animation N frames before starting */
+    int layers;   /* --layers bitmask: 1 DAV, 2 DFD, 4 MAP, 8 sprites */
+    int preTicks; /* --ticks N: advance level animation N frames before starting */
+    bool coop, host;
+    const char *address;
     const char *script; /* --script: scripted input, run before the first frame */
     const char *shot;   /* write a screenshot here before exiting */
 } Options;
@@ -60,6 +63,9 @@ static void usage(void) {
          "  --launcher       show the launcher (default without a file)\n"
          "  --filter STYLE   sharp, smooth, scale3x, sprites (F4 to switch)\n"
          "  --behavior MODE  auto (gamepad SNES, keyboard DOS), snes or dos\n"
+         "  --host IP        direct co-op on local IPv4 address (UDP 29296)\n"
+         "  --join IP        join host on a trusted network, matching media and --level\n"
+         "  --coop           shared-screen co-op, keyboard + pad or two pads\n"
          "  --pc-data PATH   supply PC support files for native SNES levels\n"
          "  --disc PATH      open a file directly, like dropping it on the executable\n"
          "  F1               pause and open settings during play\n"
@@ -96,6 +102,11 @@ static bool parse_args(int argc, char **argv, Options *o) {
         const char *a = argv[i];
         if (strcmp(a, "--menu") == 0)
             o->menu = true;
+        else if ((!strcmp(a, "--host") || !strcmp(a, "--join")) && i + 1 < argc && !o->address) {
+            o->host = !strcmp(a, "--host");
+            o->address = argv[++i];
+        } else if (!strcmp(a, "--coop"))
+            o->coop = true;
         else if (strcmp(a, "--launcher") == 0)
             o->launcher = true;
         else if (strcmp(a, "--pc-data") == 0 && i + 1 < argc)
@@ -180,6 +191,12 @@ static bool parse_args(int argc, char **argv, Options *o) {
     if (!o->levelName && !o->script && !o->haveCam && !o->frames) o->menu = true;
     if (!o->levelName) o->levelName = "VILLAGE";
     if (!o->dataPath && !o->list) o->launcher = true;
+    if (o->address) {
+        if (!o->dataPath || o->haveCam || o->setSize || o->launcher || o->imageName || o->script ||
+            o->preTicks || o->coop || o->setCharacter || o->setBehavior)
+            return false;
+        o->menu = false;
+    }
     return true;
 }
 
@@ -197,6 +214,8 @@ typedef struct {
     u32 *rgb, *scaled;
     SDL_Texture *large;
     bool useLarge, spritesOnly, scaledFrame;
+    const char *networkStatus;
+    Touch *touch;
     int rewindMeter;
     Uint64 filterUntil;
     int filter;
@@ -275,6 +294,15 @@ static void video_present(Video *v, const u8 pal[768], bool level) {
         SDL_SetRenderDrawColor(v->ren, 255, 203, 97, 255);
         SDL_RenderDebugText(v->ren, x + 8, y + 6, label);
     }
+    if (v->networkStatus) {
+        SDL_FRect r = {4, 64, v->fb.w - 8, 40};
+        SDL_SetRenderDrawColor(v->ren, 11, 17, 33, 255);
+        SDL_RenderFillRect(v->ren, &r);
+        SDL_SetRenderDrawColor(v->ren, 255, 203, 97, 255);
+        SDL_RenderDebugText(v->ren, 16, 74, v->networkStatus);
+        SDL_RenderDebugText(v->ren, 16, 88, "Direct co-op   /   Esc to leave");
+    }
+    if (v->touch) touch_draw(v->touch, v->ren, level);
     SDL_RenderPresent(v->ren);
 }
 
@@ -408,6 +436,24 @@ static int run_image_viewer(Video *v, const Assets *a, const char *name, const O
 
 static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer *renderer, bool resize,
                       bool *home) {
+    if (prefs->network) {
+        /* Network play uses one agreed ruleset, independent of user settings. */
+        Preferences session = *prefs;
+        session.network = 0;
+        session.practice = (Practice){.jump = -1};
+        session.value[BEHAVIOR] = BEHAVIOR_SNES;
+        session.value[HERO] = session.value[WIDE] = 0;
+        session.value[DIFFICULTY] = 1;
+        session.continueSlot = 0;
+        opt.address = prefs->address;
+        opt.host = prefs->network == 1;
+        opt.menu = false;
+        opt.fbW = 320;
+        opt.fbH = 200;
+        opt.haveCam = false;
+        opt.levelName = "VILLAGE";
+        return run_source(opt, &session, quit, renderer, resize, home);
+    }
     opt.dataPath = prefs->path;
     int slot = prefs->continueSlot;
     prefs->continueSlot = 0;
@@ -423,7 +469,11 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
         assets_close(&assets);
         return 1;
     }
-    printf("data: %s (%s%s)\n", opt.dataPath, assets.haveEpf ? "EPF" : "", assets.haveDir ? " +dir" : "");
+    printf("data: %s (%s%s)\n", opt.dataPath,
+           rom_only(&assets) ? "SNES ROM"
+           : assets.haveEpf  ? "EPF"
+                             : "",
+           assets.haveDir ? " +dir" : "");
 
     BasePalette basePal;
     if (!base_palette_load(&basePal, &assets)) {
@@ -431,11 +481,13 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
         assets_close(&assets);
         return 1;
     }
-    printf("base palette: %s\n", basePal.fromExe ? "EXE (exact)" : "ACTEND.LBM (fallback)");
+    printf("base palette: %s\n", rom_only(&assets) ? "SNES ROM"
+                                 : basePal.fromExe ? "EXE (exact)"
+                                                   : "ACTEND.LBM (fallback)");
 
-    prefs_path(prefs->pc, assets.rom ? assets.companion : opt.dataPath);
+    if (assets.rom) prefs_path(prefs->pc, assets.companion);
     if (slot) {
-        SaveInfo info = save_info(assets.rom != NULL, slot);
+        SaveInfo info = save_info(save_source(&assets), slot);
         if (info.valid) {
             opt.fbW = info.width;
             opt.fbH = info.height;
@@ -488,6 +540,7 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
     if (slot) {
         if (save_restore(&g_w, slot, &prefs->value[BEHAVIOR])) {
             opt.menu = false;
+            prefs->practice.coop = g_w.coop;
             g_difficulty = g_w.difficulty;
         } else {
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, AO_TITLE,
@@ -496,9 +549,18 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
         }
     }
     prefs->waitRelease = true;
+    if (prefs->practice.coop) world_join(&g_w);
+    touch_clear(&prefs->touch);
+#ifdef SDL_PLATFORM_ANDROID
+    prefs->touch.shown = true; /* Android may report a virtual keyboard as a pad. */
+#endif
+    video.touch = &prefs->touch;
     Screens ui;
     screens_init(&ui, &g_w);
-    if (opt.menu && g_play) screens_title(&ui);
+    if (opt.menu && g_play) {
+        screens_title(&ui);
+        if (prefs->practice.coop) screens_key(&ui, UI_OK);
+    }
 
     ViewLayers flags = {.showBg = (opt.layers & 1) != 0,
                         .showFg = (opt.layers & 2) != 0,
@@ -564,7 +626,7 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
     clamp_camera(lv, &video.fb, camX, camY);
     update_title(&video, lv, *camX, *camY);
 
-    Audio *audio = opt.frames ? NULL : audio_open(&assets);
+    Audio *audio = opt.frames || rom_only(&assets) ? NULL : audio_open(&assets);
     const bool *keys = SDL_GetKeyboardState(NULL);
     Uint64 tickNs = g_play ? GAME_FRAME_NS : FREECAM_TICK_NS;
     Uint64 last = SDL_GetTicksNS();
@@ -575,6 +637,18 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
     for (int i = 0; i < opt.preTicks; i++)
         level_tick(lv, tick++);
 
+    Peer *link = NULL;
+    int result = 0;
+    if (opt.address) {
+        world_join(&g_w);
+        link = peer_open(opt.address, opt.host, &g_w);
+        if (!link) {
+            logw("Unable to open direct co-op at %s", opt.address);
+            running = false;
+            result = 1;
+        } else
+            printf("%s %s, UDP 29296\n", opt.host ? "Hosting on" : "Joining", opt.address);
+    }
     while (running) {
         SDL_Event e;
         int levelDelta = 0;
@@ -584,12 +658,28 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
                 *quit = true;
                 running = false;
             }
-            bool pause = ui.screen == PLAY && pause_event(prefs, &e);
-            SDL_Keycode key = frontend_key(&e, ui.screen == PLAY);
+            int pw = 0, ph = 0;
+            SDL_GetRenderOutputSize(renderer, &pw, &ph);
+            SDL_Keycode key =
+                touch_event(&prefs->touch, &e, ph > 0 ? (float)pw / ph : 1.6f, ui.screen == PLAY);
+            bool pause = ui.screen == PLAY && (key == SDLK_ESCAPE || pause_event(prefs, &e));
+            if (!key) key = frontend_key(&e, ui.screen == PLAY);
+#ifdef SDL_PLATFORM_ANDROID
+            if (key == SDLK_AC_BACK) {
+                key = SDLK_ESCAPE;
+                pause = ui.screen == PLAY;
+            }
+            if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST && ui.screen == PLAY) pause = true;
+#endif
             if (!pause && e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && ui.screen == PLAY && key != SDLK_F3)
                 continue;
             if (!key && !pause) continue;
+            if (link) {
+                if (pause || key == SDLK_ESCAPE) running = false;
+                continue;
+            }
             if (pause || key == SDLK_F1 || key == SDLK_F3) {
+                touch_clear(&prefs->touch);
                 SessionMenu session = {.world = &g_w,
                                        .canSave = g_play && ui.screen == PLAY && !g_w.drawPending,
                                        .openPause = pause};
@@ -609,6 +699,7 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
                 }
                 if (session.loaded) {
                     history_reset(&history);
+                    prefs->practice.coop = g_w.coop;
                     ui.character = g_w.game.character;
                     ui.difficulty = g_difficulty = g_w.difficulty;
                     screens_play(&ui);
@@ -636,6 +727,7 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
             /* Pad face buttons are gameplay input here, never a quit or level shortcut. */
             if (e.type != SDL_EVENT_KEY_DOWN) continue;
             if (g_play && key_bound(prefs, e.key.scancode)) continue;
+            if (g_play && practice->coop && (key == SDLK_I || key == SDLK_P || key == SDLK_O)) continue;
             /* Keep layer toggles confined to the viewer. Level skips also
              * work in play unless the shortcut has been rebound. */
             if (g_play && key != SDLK_ESCAPE && key != SDLK_F2 && key != SDLK_F4 && key != SDLK_I &&
@@ -695,7 +787,7 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
             last = SDL_GetTicksNS();
         }
         bool rewinding =
-            g_play && frontend_rewind(prefs) &&
+            !link && g_play && frontend_rewind(prefs) &&
             (ui.screen == PLAY || ((ui.screen == GAME_OVER || ui.screen == TIME_UP) && history.count));
         if (rewinding) {
             if (!video.rewindMeter) {
@@ -742,10 +834,9 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
         if (action == UI_START || action == UI_RESUME) {
             if (action == UI_START) {
                 history_reset(&history);
-                world_free(&g_w);
+                touch_clear(&prefs->touch);
                 g_difficulty = ui.difficulty;
-                if (!world_init_as(&g_w, &assets, &basePal, &g_ent, level_exe_name(ui.startLevel), video.fb.w,
-                                   video.fb.h, g_difficulty, ui.character))
+                if (!practice_start(&g_w, ui.startLevel, g_difficulty, ui.character))
                     die("could not start game");
                 world_player(&g_w)->immortal = practice->enabled[NO_DAMAGE];
             } else if (!start_level())
@@ -760,16 +851,40 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
         tickNs = g_play ? GAME_FRAME_NS : FREECAM_TICK_NS;
         if (g_play && practice->enabled[SLOW_MOTION]) tickNs *= 2;
         u16 in = frontend_buttons(prefs);
+        /* Keep very short taps until the first simulation frame consumes them. */
+        if (acc >= tickNs && !prefs->waitRelease) in |= touch_buttons(&prefs->touch) & 127;
         bool ended = false;
+        bool advanced = false;
         int time = 0;
         while (acc >= tickNs) {
+            if (link) {
+                u16 first = 0, second = 0;
+                int status = peer_step(link, &g_w, in, &first, &second);
+                video.networkStatus = peer_status(link);
+                if (status < 0) {
+                    logw("Direct co-op: %s", video.networkStatus);
+                    running = false;
+                    result = 1;
+                    break;
+                }
+                if (!status) {
+                    acc = tickNs;
+                    SDL_Delay(1);
+                    break;
+                }
+                in = first;
+                practice->partnerInput = second;
+                practice->snes = practice->partnerSnes = true;
+                acc = tickNs;
+            }
+            advanced = true;
             acc -= tickNs;
             if (g_play) {
                 do {
                     ended = practice_step(&g_w, practice, in, &time);
                     audio_trigger(audio, g_w.player.sounds | g_w.ast.sounds);
                 } while (g_w.drawPending);
-                if (!ended && !opt.frames) history_record(&history, &g_w);
+                if (!link && !ended && !opt.frames) history_record(&history, &g_w);
                 if (ended) break;
             } else {
                 int step = (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT]) ? 8 : 2;
@@ -786,14 +901,24 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
         view_render(&g_view, &video.fb, &g_w, &flags, g_play, g_difficulty);
         video_present(&video, lv->palette, true);
         if (ended) {
-            if (!screens_after_level(&ui, &g_w, time)) {
+            if (link) {
+                if (game_finished(&g_w.game) || g_w.game.gameOver || !start_level()) running = false;
+            } else if (!screens_after_level(&ui, &g_w, time)) {
                 if (!start_level()) die("could not load level %d", g_w.game.nextLevel);
             }
             acc = 0;
             last = SDL_GetTicksNS();
         }
         update_title(&video, lv, *camX, *camY);
-        if (opt.frames && ++frame >= opt.frames) running = false;
+        if (opt.frames && (!link || advanced) && ++frame >= opt.frames) running = false;
+    }
+    if (result && opt.address && !opt.frames)
+        SDL_ShowSimpleMessageBox(
+            SDL_MESSAGEBOX_WARNING, AO_TITLE,
+            link ? peer_status(link) : "Check the local IPv4 address and UDP port 29296.", video.win);
+    if (link) {
+        printf("Direct co-op: frame %u state %08x\n", g_w.frame, peer_digest(&g_w));
+        peer_close(link);
     }
     if (opt.shot) video_screenshot(&video, opt.shot);
 
@@ -805,7 +930,7 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
     entity_tables_free(&g_ent);
     video_quit(&video);
     assets_close(&assets);
-    return 0;
+    return result;
 }
 
 int main(int argc, char **argv) {
@@ -826,6 +951,11 @@ int main(int argc, char **argv) {
         if (!opt.dataPath) return 0;
     }
 
+#ifdef SDL_PLATFORM_ANDROID
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#endif
+    SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_HIDAPI_COMBINE_JOY_CONS, "1", SDL_HINT_DEFAULT);
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         logw("SDL_Init: %s", SDL_GetError());
         return 1;
@@ -833,8 +963,16 @@ int main(int argc, char **argv) {
     if (!opt.frames && SDL_InitSubSystem(SDL_INIT_GAMEPAD)) pad_connect();
     Preferences prefs;
     /* Recorded runs, screenshots and tools must not inherit user settings. */
-    bool automated = opt.frames || opt.script || opt.haveCam || opt.imageName;
+    bool automated = opt.address || opt.frames || opt.script || opt.haveCam || opt.imageName;
     prefs_load(&prefs, automated);
+    prefs.pc[0] = 0; /* Pair media only on explicit request in this session. */
+    prefs.practice.coop = opt.coop;
+    if (opt.address) {
+        prefs.practice = (Practice){.jump = -1};
+        prefs.value[BEHAVIOR] = BEHAVIOR_SNES;
+        prefs.value[HERO] = 0;
+        prefs.value[DIFFICULTY] = 1;
+    }
     if (opt.setFilter) prefs.value[FILTER] = opt.filter;
     if (opt.setBehavior) prefs.value[BEHAVIOR] = opt.behavior;
     if (opt.setCharacter) prefs.value[HERO] = opt.character;

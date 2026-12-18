@@ -76,6 +76,10 @@ static bool palette_from_exe(BasePalette *bp, const u8 *exe, size_t size) {
 
 bool base_palette_load(BasePalette *bp, const Assets *a) {
     memset(bp, 0, sizeof *bp);
+    if (rom_only(a)) {
+        cartridge_palette(bp, a->rom);
+        return true;
+    }
     size_t sz;
     u8 *d;
 
@@ -439,6 +443,12 @@ bool level_load(Level *lv, const Assets *a, const char *name, const BasePalette 
      * need companion resources. Do not fetch PC versions of ROM layers. */
     bool board = lv->exeIndex == LVL_GAMES || lv->exeIndex < 0;
     bool bonus = lv->exeIndex >= 29;
+    if (rom_only(a)) {
+        if (!cartridge_standalone_level(lv, a->rom)) {
+            level_free(lv);
+            return false;
+        }
+    } else {
     lv->col = read_blob(a, name, "COL");
     lv->hda = read_blob(a, name, "HDA");
     lv->hdf = read_blob(a, name, "HDF");
@@ -464,6 +474,7 @@ bool level_load(Level *lv, const Assets *a, const char *name, const BasePalette 
             level_free(lv);
             return false;
         }
+    }
     }
     snprintf(lv->tileSet, sizeof lv->tileSet, "%s", usedParent && parent ? parent : name);
 
@@ -494,7 +505,7 @@ bool level_load(Level *lv, const Assets *a, const char *name, const BasePalette 
     lv->widthPx = lv->widthBlocks * BLOCK_PX;
     lv->heightPx = lv->heightBlocks * BLOCK_PX;
 
-    lv->pat = read_blob(a, lv->tileSet, "PAT");
+    if (!rom_only(a)) lv->pat = read_blob(a, lv->tileSet, "PAT");
     lv->atoms4 = decode_atoms_4bpp(lv->car.data, lv->car.size, &lv->numAtoms4);
     parse_pats(lv);
     if (lv->fcl.size) lv->atoms2 = decode_atoms_2bpp(lv->fcl.data, lv->fcl.size, &lv->numAtoms2);

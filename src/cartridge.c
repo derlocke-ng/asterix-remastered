@@ -92,7 +92,7 @@ static size_t pointer(const u8 *entry) {
     return (rd16le(entry) & 0x7fff) | ((entry[2] & 0x7fu) << 15);
 }
 
-static Blob resource(const u8 *rom, size_t address, size_t raw) {
+Blob cartridge_resource(const u8 *rom, size_t address, size_t raw) {
     Blob b = {0};
     if (address > CARTRIDGE_SIZE - 18) return b;
     const u8 *p = rom + address;
@@ -135,14 +135,15 @@ static bool replace(Blob *to, Blob from) {
  * at seams, platform edges and breakable scenery in the wider playfield. */
 static bool collision(Level *lv, Blob snes) {
     static const u8 classes[] = {2, 10, 0, 66, 34, 18, 19, 20, 21, 8, 9, 6, 25, 24, 23, 22, 13, 12, 14};
-    if (!snes.data || snes.size != lv->col.size) {
+    if (!snes.data || (lv->col.data && snes.size != lv->col.size)) {
         free(snes.data);
         return false;
     }
     for (size_t i = 0; i < snes.size; i++) {
         int raw = snes.data[i], type = raw & 31;
         u8 c = raw == 255 ? 0 : (raw & 224) | (type == 31 ? 2 : type < 19 ? classes[type] : 0);
-        if ((raw == 255 || raw == 224 || raw == 1 || raw == 4) && c != lv->col.data[i]) c = lv->col.data[i];
+        if (lv->col.data && (raw == 255 || raw == 224 || raw == 1 || raw == 4) && c != lv->col.data[i])
+            c = lv->col.data[i];
         snes.data[i] = c;
     }
     return replace(&lv->col, snes);
@@ -161,7 +162,7 @@ static bool placements(Level *lv, const u8 *rom, const u8 *cfg) {
         while (items + len + 2 <= CARTRIDGE_SIZE && rd16le(rom + items + len) != 65535 && len < 2000)
             len += 10;
     }
-    Blob list = resource(rom, items, len + 2);
+    Blob list = cartridge_resource(rom, items, len + 2);
     if (!list.data || list.size < 2 || list.size % 10 != 2) {
         free(list.data);
         return false;
@@ -217,7 +218,7 @@ bool cartridge_level(Level *lv, const u8 *rom) {
             raw = 30 + 2 * cols * rows;
         }
         if (i == 8) raw = 1 + 33 * rom[off];
-        Blob src = resource(rom, off, raw);
+        Blob src = cartridge_resource(rom, off, raw);
         if (i == 2) {
             if (!collision(lv, src)) return false;
         } else if (!replace(dst, src))
@@ -225,4 +226,98 @@ bool cartridge_level(Level *lv, const u8 *rom) {
     }
     if (!board && sameRoom && !placements(lv, rom, cfg)) return false;
     return true;
+}
+
+/* Enemy links in the cartridge index only the first list. Append pickups
+ * without changing that ordering, including when a room has no enemies. */
+static void put_word(u8 *p, unsigned v) {
+    p[0] = (u8)v;
+    p[1] = (u8)(v >> 8);
+}
+
+static bool standalone_spawns(Level *lv, const u8 *rom, const u8 *cfg) {
+    size_t off = pointer(cfg + 8), items = pointer(cfg + 12);
+    if (off > CARTRIDGE_SIZE - 2 || items > CARTRIDGE_SIZE - 2) return false;
+    size_t n = rd16le(rom + off), len = 0;
+    if (n > 1024 || off + 2 + 22 * n > CARTRIDGE_SIZE) return false;
+    while (items + len + 2 <= CARTRIDGE_SIZE && len < 10240 && rd16le(rom + items + len) != 65535)
+        len += 10;
+    Blob list = cartridge_resource(rom, items, len + 2);
+    if (!list.data || list.size < 2 || list.size % 10 != 2 || rd16le(list.data + list.size - 2) != 65535) {
+        free(list.data);
+        return false;
+    }
+    size_t count = n + list.size / 10;
+    lv->sen.size = 2 + count * 22;
+    lv->sen.data = xcalloc(1, lv->sen.size);
+    put_word(lv->sen.data, (unsigned)count);
+    memcpy(lv->sen.data + 2, rom + off + 2, n * 22);
+    for (size_t j = 0; j < list.size / 10; j++) {
+        const u8 *item = list.data + 10 * j;
+        u8 *rec = lv->sen.data + 2 + 22 * (n + j);
+        unsigned x = rd16le(item) * 16 + 8, y = rd16le(item + 2) * 16 + 16;
+        unsigned id = rd16le(item + 4);
+        static const u8 kinds[] = {68, 67, 69, 64};
+        rec[0] = id >= 128 && id < 132 ? kinds[id - 128] : 63;
+        put_word(rec + 2, x);
+        put_word(rec + 4, y);
+        if (id < 128) rec[7] = (u8)id;
+        put_word(rec + 8, x > 120 ? x - 120 : 0);
+        put_word(rec + 10, x + 120);
+        put_word(rec + 12, 256);
+        put_word(rec + 16, 65535);
+    }
+    free(list.data);
+    return true;
+}
+
+/* Graphics, collision, palette, cycling and spawn data for the unmodified
+ * European LoROM. No fallback to EPF files, even for the short bonus maps. */
+bool cartridge_standalone_level(Level *lv, const u8 *rom) {
+    int index = config_index(lv->exeIndex);
+    bool board = lv->exeIndex == 12 || lv->exeIndex == -1;
+    if (board) index = 34;
+    if (index < 0) return false;
+    const u8 *cfg = rom + 0x8307 + 90 * index;
+    Blob *layers[] = {&lv->tet, &lv->map, &lv->col, &lv->car, &lv->psd,
+                      &lv->fcl, &lv->dfd, &lv->dav, &lv->pal};
+    for (unsigned i = 0; i < 9; i++) {
+        size_t off = pointer(cfg + 4 * (5 + i)), raw = 0;
+        if (off > CARTRIDGE_SIZE - 18) return false;
+        if (i == 0 && memcmp(rom + off, "RNC\002", 4)) {
+            unsigned cols = rd16le(rom + off + 12), rows = rd16le(rom + off + 14);
+            if (!cols || !rows || cols * rows > MAX_BLOCKS) return false;
+            raw = 30 + 2 * cols * rows;
+        }
+        if (i == 8) raw = 1 + 33 * rom[off];
+        Blob src = cartridge_resource(rom, off, raw);
+        if (i == 2) {
+            if (!collision(lv, src)) return false;
+        } else if (!replace(layers[i], src))
+            return false;
+    }
+    size_t cyc = pointer(cfg + 56);
+    if (cyc > CARTRIDGE_SIZE - 2) return false;
+    size_t end = cyc + 2;
+    for (unsigned i = 0; i < rd16le(rom + cyc); i++) {
+        if (end > CARTRIDGE_SIZE - 6) return false;
+        end += 6 + 2 * rd16le(rom + end + 4);
+    }
+    if (end > CARTRIDGE_SIZE) return false;
+    lv->cyc = cartridge_resource(rom, cyc, end - cyc);
+    size_t pat = 0;
+    switch (index) {
+    case 23:
+    case 24:
+    case 29:
+    case 30: pat = 0x15e15f; break;
+    case 25: pat = 0x147697; break;
+    case 34:
+    case 35:
+    case 36: pat = 0x146bce; break;
+    case 43: pat = 0x15d70c; break;
+    case 44: pat = 0x147133; break;
+    }
+    if (pat) lv->pat = cartridge_resource(rom, pat, 0);
+    return board || standalone_spawns(lv, rom, cfg);
 }

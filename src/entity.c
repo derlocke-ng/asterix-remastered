@@ -1,4 +1,5 @@
 #include "entity.h"
+#include "romrules.h"
 
 #include <ctype.h>
 #include <zlib.h>
@@ -113,16 +114,19 @@ static bool alternate_tables(PeImage *pe, u8 *exe, size_t size, bool dos) {
 }
 
 i32 exe_i32(const EntityTables *t, u32 va) {
+    if(t->cartridge)return (i32)rom_rule_value(va);
     if (!t->exeData || va < t->exeDataVA || va - t->exeDataVA + 4 > t->exeDataSize) return 0;
     return (i32)rd32le(t->exeData + (va - t->exeDataVA));
 }
 
 u16 exe_u16(const EntityTables *t, u32 va) {
+    if(t->cartridge)return (u16)rom_rule_value(va);
     if (!t->exeData || va < t->exeDataVA || va - t->exeDataVA + 2 > t->exeDataSize) return 0;
     return rd16le(t->exeData + (va - t->exeDataVA));
 }
 
 u8 exe_u8(const EntityTables *t, u32 va) {
+    if(t->cartridge)return (u8)rom_rule_value(va);
     if (!t->exeData || va < t->exeDataVA || va - t->exeDataVA + 1 > t->exeDataSize) return 0;
     return t->exeData[va - t->exeDataVA];
 }
@@ -142,6 +146,7 @@ u8 exe_u8(const EntityTables *t, u32 va) {
 
 bool entity_tables_load(EntityTables *t, const Assets *a) {
     memset(t, 0, sizeof *t);
+    if(rom_only(a))return rom_rules(t);
     size_t sz;
     u8 *exe = assets_read(a, "OBELIXW.EXE", &sz);
     PeImage pe;
@@ -374,7 +379,7 @@ static void sen_fixups(LevelEntities *le, const EntityTables *t, int level) {
         a->difficulty = 0; /* (the EXE writes the facing as a word) */
     }
     /* FUN_0040c07a: BONUS23's records get their types from a table in the EXE */
-    if (level == 0x24)
+    if (level == 0x24 && !t->cartridge)
         for (int i = 0; i < n; i++) {
             r[i].type = exe_u16(t, 0x42c7c8u + (u32)i * 2);
             if (r[i].type == 0x3f) r[i].difficulty = 2;
@@ -401,6 +406,7 @@ bool level_entities_load(LevelEntities *le, const EntityTables *t, const Assets 
     bool spd = t->levelSpd[li] != 0;
     le->depth = t->levelDepth[li];
     for (int i = 0; i < t->numBanks; i++) {
+        if (rom_only(a)) {rom_object_bank(&le->banks[i],a->rom,50+i);continue;}
         char name[16];
         snprintf(name, sizeof name, "%s", t->bankFile[i]);
         if (spd && t->bankHasSpd[i]) {

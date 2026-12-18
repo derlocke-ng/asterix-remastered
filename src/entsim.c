@@ -185,6 +185,7 @@ static void spawn_listed(EntitySim *s, const EntityTables *t, const Level *lv, i
     int list = lv->exeIndex == 3 ? 0 : lv->exeIndex == 0x13 ? 2 : -1;
     if (list < 0) return;
     u32 p = (u32)exe_i32(t, 0x434f14u + (u32)list * 4);
+    if(!p)return;
     u8 *flag = listed_flags(s, list);
     for (int k = 0; k < 32; k++) {
         if (k > 0 && exe_u16(t, p + (u32)k * 4) == 0xffff) break;

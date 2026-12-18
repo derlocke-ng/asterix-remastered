@@ -2,7 +2,7 @@ name: Build, test and release
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'preview/v*']
   pull_request:
   workflow_dispatch:
 
@@ -45,6 +45,47 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Prepare JDK 21, SDK and NDK
+        shell: bash
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+          if ! command -v ninja >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ninja-build
+          fi
+      - name: Build and verify the Android preview
+        env:
+          AO_DEBUG_KEYSTORE: ${{ runner.temp }}/preview.jks
+        run: |
+          apk=dist/Asterix-Obelix-Android.apk
+          android/build.sh "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" > "$RUNNER_TEMP/package.txt"
+          grep -F "versionName='$(<VERSION)'" "$RUNNER_TEMP/package.txt"
+          for abi in arm64-v8a x86_64; do
+            unzip -tq "$apk" "lib/$abi/libmain.so" "lib/$abi/libSDL3.so"
+          done
+          cd dist
+          sha256sum Asterix-Obelix-Android.apk > Android.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android
+          path: |
+            dist/Asterix-Obelix-Android.apk
+            dist/Android.sha256
+          if-no-files-found: error
+          retention-days: 7
+
   windows:
     needs: build
     runs-on: windows-2022
@@ -67,13 +108,13 @@ jobs:
           if ((Get-Item smoke.bmp -ErrorAction Stop).Length -lt 10000) { throw "Launcher did not render" }
 
   publish:
-    needs: [build, windows]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [build, windows, android]
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/preview/v'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
-    concurrency: publish-main
+    concurrency: publish-release
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -83,6 +124,9 @@ jobs:
         run: |
           v=$(<VERSION)
           [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]] || exit 1
+          if [[ "$GITHUB_REF_NAME" != main ]]; then
+            [[ "$v" == *-* && "$GITHUB_REF_NAME" == "preview/v$v" ]] || exit 1
+          fi
           tag=$(git ls-remote --tags origin "refs/tags/v$v")
           if [[ -z "$tag" ]]; then echo "new=$v" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -90,27 +134,26 @@ jobs:
         with:
           name: packages
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.version.outputs.new != ''
+        with:
+          name: android
+          path: dist
       - name: Verify and publish the tested files
         if: steps.version.outputs.new != ''
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.new }}
         run: |
-          (cd dist && sha256sum --check SHA256SUMS.txt)
-          cat > notes.md <<'NOTES'
-          **Windows x64** — Extract the ZIP and open asterix.exe. Keep SDL3.dll beside it.
-
-          **Linux x86-64** — Make the AppImage executable and run it.
-
-          Drop your own PC ISO, ZIP or OBELIX.EPF onto the launcher. European SNES levels also require PC support files. No game data is included.
-
-          Press Esc or Start for save slots, F1 for settings and F3 for practice.
-          The tested campaign uses Medium, DOS behavior and the original playfield. Widescreen is experimental. This release supports one player.
-
-          The versioned downloads are identical to the fixed-name downloads.
-          NOTES
+          (
+            cd dist
+            sha256sum --check Android.sha256
+            cp Asterix-Obelix-Android.apk "Asterix-Obelix-$VERSION-Android.apk"
+            sha256sum Asterix-Obelix-Android.apk "Asterix-Obelix-$VERSION-Android.apk" >> SHA256SUMS.txt
+            sha256sum --check SHA256SUMS.txt
+          )
           options=()
-          if [[ "$VERSION" == *-* ]]; then options+=(--prerelease); fi
+          if [[ "$VERSION" == *-* ]]; then options+=(--prerelease --latest=false); fi
           gh release create "v$VERSION" --target "$GITHUB_SHA" \
-            --title "Asterix & Obelix Remastered v$VERSION" --notes-file notes.md \
-            "${options[@]}" dist/*.zip dist/*.AppImage dist/SHA256SUMS.txt
+            --title "Asterix & Obelix Remastered v$VERSION" --notes-file docs/release-notes.md \
+            "${options[@]}" dist/*.apk dist/*.zip dist/*.AppImage dist/SHA256SUMS.txt

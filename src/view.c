@@ -1,4 +1,5 @@
 #include "view.h"
+#include "romrules.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,6 +8,11 @@
 bool view_load(View *v, const Assets *a, const EntityTables *t) {
     memset(v, 0, sizeof *v);
     for (int i = 0; i < t->numPlayerFiles && i < 64; i++) {
+        if(rom_only(a)){
+            rom_hero_bank(&v->pBanks[i],a->rom,0,i);
+            rom_hero_bank(&v->aBanks[i],a->rom,1,i);
+            continue;
+        }
         char name[16];
         snprintf(name, sizeof name, "%s", t->playerFiles[i]);
         name[0] = 'O';

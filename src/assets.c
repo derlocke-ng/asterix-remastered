@@ -287,8 +287,8 @@ static bool open_pc(Assets *a, const char *path) {
     return true;
 }
 
-/* Maps and entity records come from the cartridge. Menu and character
- * sprites, animation tables and PC room corrections still need a PC copy. */
+/* Only an explicit companion selects the PC comparison path. Never silently
+ * fall back to an ISO in the working directory or next to a cartridge. */
 bool assets_open_game(Assets *a, const char *path, const char *pc) {
     memset(a,0,sizeof *a);
     ZipMember cart;
@@ -297,22 +297,15 @@ bool assets_open_game(Assets *a, const char *path, const char *pc) {
     a->kind=kind;
     if (kind!=CART_OBELIX) return false;
     if (!pc || !*pc) pc=getenv("AO_PC_DATA");
-    char sibling[4096];
     if (!pc || !*pc) {
-        const char *tail=path+strlen(path);
-        while (tail>path && tail[-1]!='/' && tail[-1]!='\\') tail--;
-        snprintf(sibling,sizeof sibling,"%.*sOBELIX.EPF",(int)(tail-path),path);
-        if (file_exists(sibling)) pc=sibling;
-        else {
-            snprintf(sibling,sizeof sibling,"%.*sAsterix.iso",(int)(tail-path),path);
-            if (file_exists(sibling)) pc=sibling;
-            else if (file_exists("OBELIX/OBELIX.EPF")) pc="OBELIX/OBELIX.EPF";
-        }
+        a->rom=cart.data;
+        printf("Standalone European cartridge: %s\n",path);
+        return true;
     }
-    if (!pc || !*pc || !open_pc(a,pc)) {
+    if (!open_pc(a,pc)) {
         free(cart.data);
         a->kind=kind;
-        logw("SNES native mode also needs a PC source. Choose one first or use --pc-data.");
+        logw("The selected PC companion could not be opened.");
         return false;
     }
     a->kind=kind;

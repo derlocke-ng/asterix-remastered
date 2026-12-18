@@ -1,24 +1,45 @@
 #include "frontend.h"
 #include "player.h"
 
-static SDL_Gamepad *pad;
+static SDL_Gamepad *pad, *pad2;
 
 void pad_close(void) {
     if (pad) SDL_CloseGamepad(pad);
-    pad = NULL;
+    if (pad2) SDL_CloseGamepad(pad2);
+    pad = pad2 = NULL;
 }
-
 bool pad_connected(void) {
     return pad != NULL;
 }
-
+bool pad_nintendo(void) {
+    if (!pad) return false;
+    SDL_GamepadType t = SDL_GetGamepadType(pad);
+    return t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO || t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR ||
+           t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT ||
+           t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT;
+}
 void pad_connect(void) {
-    if (pad && SDL_GamepadConnected(pad)) return;
-    pad_close();
+    if (pad && !SDL_GamepadConnected(pad)) {
+        SDL_CloseGamepad(pad);
+        pad = NULL;
+    }
+    if (pad2 && !SDL_GamepadConnected(pad2)) {
+        SDL_CloseGamepad(pad2);
+        pad2 = NULL;
+    }
+    if (!pad) {
+        pad = pad2;
+        pad2 = NULL;
+    }
     int count = 0;
     SDL_JoystickID *ids = SDL_GetGamepads(&count);
-    for (int i = 0; i < count && !pad; i++)
-        pad = SDL_OpenGamepad(ids[i]);
+    for (int i = 0; i < count && !pad2; i++) {
+        if (pad && SDL_GetGamepadID(pad) == ids[i]) continue;
+        if (!pad)
+            pad = SDL_OpenGamepad(ids[i]);
+        else
+            pad2 = SDL_OpenGamepad(ids[i]);
+    }
     SDL_free(ids);
 }
 
@@ -121,7 +142,7 @@ bool pause_event(const Preferences *p, const SDL_Event *e) {
 }
 
 bool frontend_rewind(const Preferences *p) {
-    return pressed(p, REWIND_KEY);
+    return pressed(p, REWIND_KEY) || (touch_held(&p->touch) & TOUCH_REWIND);
 }
 
 /* A connected but idle pad must not override a keyboard player. A new
@@ -136,31 +157,47 @@ u16 combine_input(Preferences *p, u16 keys, u16 buttons) {
     return keys | buttons;
 }
 
+static u16 read_pad(const Preferences *p, SDL_Gamepad *device) {
+    if (!device) return 0;
+    u16 mask = 0;
+    for (int i = 0; i < REWIND_KEY; i++)
+        if (SDL_GetGamepadButton(device, p->buttons[i])) mask |= 1u << i;
+    int x = SDL_GetGamepadAxis(device, SDL_GAMEPAD_AXIS_LEFTX);
+    int y = SDL_GetGamepadAxis(device, SDL_GAMEPAD_AXIS_LEFTY);
+    if (x < -16000) mask |= IN_LEFT;
+    if (x > 16000) mask |= IN_RIGHT;
+    if (y < -16000) mask |= IN_UP;
+    if (y > 16000) mask |= IN_DOWN;
+    return mask;
+}
 u16 frontend_buttons(Preferences *p) {
     const bool *k = SDL_GetKeyboardState(NULL);
-    u16 keys = 0, buttons = 0;
+    u16 keys = 0, buttons = touch_held(&p->touch) & 127;
+    bool coop = p->practice.coop;
+    if (!coop || pad2) buttons |= read_pad(p, pad);
+    SDL_Gamepad *other = pad2 ? pad2 : pad;
+    u16 partner = coop ? read_pad(p, other) : 0;
+    static const SDL_Scancode p2keys[] = {SDL_SCANCODE_J, SDL_SCANCODE_L, SDL_SCANCODE_I, SDL_SCANCODE_K,
+                                          SDL_SCANCODE_U, SDL_SCANCODE_O, SDL_SCANCODE_P};
     for (int i = 0; i < REWIND_KEY; i++) {
+        if (coop && k[p2keys[i]] && !key_bound(p, p2keys[i])) partner |= 1u << i;
         if (k[p->keys[i]]) keys |= 1u << i;
-        if (pad && SDL_GetGamepadButton(pad, p->buttons[i])) buttons |= 1u << i;
         if (p->keys[i] == defaultKeys[i])
             for (int j = 0; j < 2; j++) {
                 SDL_Scancode alias = aliases[i][j];
                 if (alias && k[alias] && !key_bound(p, alias)) keys |= 1u << i;
             }
     }
-    if (pad) {
-        int x = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX);
-        int y = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY);
-        if (x < -16000) buttons |= IN_LEFT;
-        if (x > 16000) buttons |= IN_RIGHT;
-        if (y < -16000) buttons |= IN_UP;
-        if (y > 16000) buttons |= IN_DOWN;
-    }
     if (p->waitRelease) {
-        p->waitRelease = ((keys | buttons) & (IN_RUN | IN_JUMP | IN_ATTACK)) != 0;
+        p->waitRelease = ((keys | buttons | partner) & (IN_RUN | IN_JUMP | IN_ATTACK)) != 0;
         keys &= ~(IN_RUN | IN_JUMP | IN_ATTACK);
         buttons &= ~(IN_RUN | IN_JUMP | IN_ATTACK);
+        partner &= ~(IN_RUN | IN_JUMP | IN_ATTACK);
+        p->touch.tapped = 0;
     }
+    p->practice.partnerInput = partner;
+    p->practice.partnerSnes =
+        p->value[BEHAVIOR] == BEHAVIOR_SNES || (p->value[BEHAVIOR] == BEHAVIOR_AUTO && other != NULL);
     return combine_input(p, keys, buttons);
 }
 

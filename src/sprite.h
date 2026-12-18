@@ -28,6 +28,7 @@ typedef struct {
     size_t size;
     int numFrames;
     SprFrame *frames;
+    bool indexed; /* unpacked cartridge pixels, zero is transparent */
 } SprBank;
 
 bool spr_load(SprBank *b, const Assets *a, const char *name);

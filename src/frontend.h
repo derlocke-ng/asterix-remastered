@@ -4,6 +4,7 @@
 #include <SDL3/SDL.h>
 #include "common.h"
 #include "practice.h"
+#include "touch.h"
 
 /* Saved settings keep their original order. */
 enum {
@@ -35,6 +36,9 @@ typedef struct {
     bool padActive, waitRelease;
     int continueSlot;
     bool showFilter;
+    int network; /* 0 offline, 1 host, 2 join. Session only. */
+    char address[16];
+    Touch touch;
     Practice practice; /* session only */
 } Preferences;
 
@@ -50,6 +54,7 @@ void window_resolution(SDL_Window *window, int choice);
 void pad_connect(void);
 void pad_close(void);
 bool pad_connected(void);
+bool pad_nintendo(void);
 SDL_Keycode frontend_key(const SDL_Event *event, bool inGame);
 void bindings_default(Preferences *p);
 bool bind_input(Preferences *p, int row, bool pad, int code);

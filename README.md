@@ -3,11 +3,22 @@
 [![Build, test and release](https://github.com/derlocke-ng/asterix-remastered/actions/workflows/release.yml/badge.svg)](https://github.com/derlocke-ng/asterix-remastered/actions/workflows/release.yml)
 [![Latest release](https://img.shields.io/github/v/release/derlocke-ng/asterix-remastered)](https://github.com/derlocke-ng/asterix-remastered/releases/latest)
 
-Play the original single-player adventure as Asterix or Obelix on Linux and Windows.
+Play as Asterix or Obelix on Linux, Windows and Android.
 This unofficial native port brings save slots, rewind, gamepad controls, graphics filters
 and a resizable window to the reverse-engineered PC game.
 
 **You need your own game files.** No original game data or emulator is included.
+
+## Android and co-op preview
+
+[Download the Android APK](https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.1/Asterix-Obelix-Android.apk) or [see all preview builds](https://github.com/derlocke-ng/asterix-remastered/releases/tag/v0.2.0-dev.1).
+On Android 8 or newer (ARM64 or x86-64), open **Browse files** and select your game.
+The preview uses a temporary signing key. Changing builds may require an uninstall,
+which clears local saves and imported copies. Keep your original game files.
+
+Touch the left pad to move and the buttons on the right to run, jump and punch.
+Tap the pause icon for the menu. Physical pads work too. The launcher and file
+picker opened in an emulator. Full phone gameplay still needs testing.
 
 ## Screenshots
 
@@ -19,21 +30,38 @@ and a resizable window to the reverse-engineered PC game.
 
 Captured in v0.1.0 with the experimental 16:9 playfield and Sprites 3x filter.
 
-## Download and play
+## Download and play the preview
 
 | Platform | Download | Start |
 | --- | --- | --- |
-| Windows x64 | [Windows ZIP](https://github.com/derlocke-ng/asterix-remastered/releases/latest/download/Asterix-Obelix-Windows-x64.zip) | Extract the whole ZIP. Run `asterix.exe` with `SDL3.dll` beside it. |
-| Linux x86-64 | [AppImage](https://github.com/derlocke-ng/asterix-remastered/releases/latest/download/Asterix-Obelix-x86_64.AppImage) | Make the file executable in Properties or run `chmod +x Asterix-Obelix-x86_64.AppImage`, then open it. |
+| Windows x64 | [Windows ZIP](https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.1/Asterix-Obelix-Windows-x64.zip) | Extract the whole ZIP. Run `asterix.exe` with `SDL3.dll` beside it. |
+| Linux x86-64 | [AppImage](https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.1/Asterix-Obelix-x86_64.AppImage) | Make the file executable in Properties or run `chmod +x Asterix-Obelix-x86_64.AppImage`, then open it. |
 
-1. Drop a **PC ISO**, ZIP containing `OBELIX.EPF`, or the installed `OBELIX.EPF` onto the launcher. You can also browse with **Ctrl+O**, pass the path on the command line or drop the file onto the Windows executable.
+1. Browse for or drop a **PC ISO**, ZIP containing `OBELIX.EPF`, or the installed `OBELIX.EPF` onto the launcher. You can also browse with **Ctrl+O**, pass the path on the command line or drop the file onto the Windows executable.
 2. Select **Launch game**, then **1 Player Start**. Use Left or Right to pick your hero and Enter or A to confirm.
 3. Press **Esc** or **Start** during play to pause. Choose a slot, save, then use **Continue last save** in the launcher to pick up later.
 
-**European SNES levels** require both versions. Choose the PC file first, then the
-European *Asterix & Obelix* cartridge (.sfc, .smc or ZIP). The port reads level data
-from the cartridge and still uses PC sprites, menus, music, animation and gameplay tables.
-The separate game called *Asterix* is incompatible.
+**European SNES cartridge** — Open a European *Asterix & Obelix* cartridge
+(.sfc, .smc or ZIP) by itself. The experimental ROM-only mode draws a new HUD
+and menu because the PC originals use separate sprite files. Audio is missing
+and a complete playthrough is unverified. For the paired mode, supply the PC
+file explicitly using `--pc-data`. The separate game called *Asterix* is incompatible.
+
+## Two players
+
+After selecting a game, press **1P / Solo** to cycle between solo, local co-op, host and join.
+
+- **Local** — Use two gamepads or combine touch or keyboard with one gamepad.
+  With one pad, it controls player two. For a shared keyboard, player two moves
+  with I J K L, runs with U, jumps with O and punches with P.
+- **Host and Join** — Use matching game files on a trusted private network. Both
+  players enter the host's local IPv4 address. Launch Host first. Host controls
+  Obelix and guest controls Asterix. Direct play uses UDP 29296 without encryption
+  or authentication. There is no relay. Esc leaves the session.
+- The camera and exits follow player one. Crossing, the stadium, Olympic events
+  and the bull run share one contestant or vehicle. Direct sessions skip story
+  and tally screens and disable saving, rewind and cheats. Network tests used
+  two instances on one computer. A two-player playthrough remains unverified.
 
 ## Controls
 
@@ -69,14 +97,13 @@ Select a fixed behavior to keep it while switching devices.
 
 - Resize the same window from the launcher through gameplay, or pick a resolution in Settings.
   F4 cycles Sharp, Smooth, Scale3x and Sprites 3x. The last filter affects gameplay sprites.
-- PC and paired SNES runs each have three local save slots. Use the same game files and a
+- PC, paired and ROM-only runs each have three local save slots. Use the same game files and a
   compatible build to resume. Save before selecting another stage.
 - F3 starts any of 44 stages, including 16 bonus rooms. Try Half speed or Auto sprint.
   No damage still allows pits and crushing. Cheats last for the current session.
 - The best-tested setup is **Medium, DOS behavior, Original playfield**. Automated runs
-  reach the credits with both heroes. The 16:9 playfield is experimental and can affect
+  reach the credits with both heroes on PC and paired data. The 16:9 playfield is experimental and can affect
   spawns. SNES behavior approximates selected movement and event mechanics.
-  This release supports one player.
 
 For source builds, command-line options, testing and releases, see the
 [development guide](docs/development.md).

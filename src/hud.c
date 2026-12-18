@@ -1,4 +1,5 @@
 #include "hud.h"
+#include "romui.h"
 
 #include <string.h>
 
@@ -7,6 +8,7 @@
 enum { BORDER = 8, FONT_DIGITS = 0x10, BAR_EMPTY = 0x45, BAR_FULL = 0x4d, BAR_LEFT = 0x4e, BAR_RIGHT = 0x4f };
 
 bool hud_load(Hud *h, const Assets *a) {
+    if(rom_only(a)){*h=(Hud){0};return true;}
     bool ok = spr_load(&h->font, a, "GAMEFONT.SPR");
     if (!spr_load(&h->act, a, "ACT.SPR")) ok = false;
     return ok;
@@ -53,6 +55,7 @@ static void number2(Framebuffer *fb, const Hud *h, u32 v, int x, int y) {
 }
 
 void hud_draw(Framebuffer *fb, const Hud *h, World *w) {
+    if(rom_only(w->assets)){rom_hud(fb,w);return;}
     const Game *g = &w->game;
     Rugby *r = &w->game.rugby;
     int level = g->level;
