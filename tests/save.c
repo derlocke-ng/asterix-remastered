@@ -1,0 +1,110 @@
+#include <SDL3/SDL_main.h>
+#include "frontend.h"
+#include "save.h"
+#include "player.h"
+
+#define CHECK(e)                                                                                             \
+    do {                                                                                                     \
+        if (!(e)) die("save.c:%d: %s (%s)", __LINE__, #e, SDL_GetError());                                   \
+    } while (0)
+static World w;
+static EntityTables tables;
+static Practice settings;
+
+static void key(SDL_Keycode code) {
+    SDL_Event e;
+    SDL_zero(e);
+    e.type = SDL_EVENT_KEY_DOWN;
+    e.key.key = code;
+    e.key.scancode = SDL_GetScancodeFromKey(code, NULL);
+    CHECK(SDL_PushEvent(&e));
+}
+static void step(int n) {
+    for (int i = 0; i < n; i++)
+        do {
+            if (practice_step(&w, &settings,
+                              w.game.level == 24   ? IN_DOWN
+                              : w.game.level == 12 ? 0
+                                                   : IN_RIGHT | IN_RUN | (i == 1 ? IN_JUMP : 0),
+                              NULL))
+                die("ended %d frame %d tick %d", w.game.level, i, w.levelTick);
+        } while (w.drawPending);
+}
+static void compare_after_load(int hero, int level) {
+    CHECK(practice_start(&w, level, 1, hero));
+    step(3);
+    int slot = 1 + level % SAVE_SLOTS;
+    int mode = BEHAVIOR_AUTO;
+    CHECK(save_write(&w, slot, BEHAVIOR_SNES));
+    SaveInfo info = save_info(w.assets->rom != NULL, slot);
+    CHECK(info.valid && info.level == level && info.hero == hero);
+    step(7);
+    size_t n = world_snapshot(&w, NULL, false);
+    u8 *before = xmalloc(n), *after = xmalloc(n);
+    world_snapshot(&w, before, false);
+    CHECK(practice_start(&w, 0, 2, !hero));
+    if (!save_restore(&w, slot, &mode)) die("restore failed in level %d hero %d", level, hero);
+    CHECK(mode == BEHAVIOR_SNES && w.game.level == level && w.game.character == hero);
+    CHECK(world_player(&w)->attackCtx == &w.sim);
+    step(7);
+    CHECK(world_snapshot(&w, NULL, false) == n);
+    world_snapshot(&w, after, false);
+    if (memcmp(before, after, n)) {
+        size_t pos = 0;
+        while (pos < n && before[pos] == after[pos])
+            pos++;
+        die("different after restore at byte %zu in level %d hero %d", pos, level, hero);
+    }
+    free(after);
+    free(before);
+}
+
+int main(int argc, char **argv) {
+    Assets a;
+    BasePalette palette;
+    CHECK(argc == 2 && SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD));
+    CHECK(getenv("AO_TEST_PREFS") && strstr(getenv("AO_TEST_PREFS"), "test-save"));
+    CHECK(assets_open(&a, argv[1]) && base_palette_load(&palette, &a));
+    CHECK(entity_tables_load(&tables, &a));
+    CHECK(world_init(&w, &a, &palette, &tables, "VILLAGE", 320, 200, 1));
+    for (int hero = 0; hero < 2; hero++)
+        for (int i = 0; i < PRACTICE_COUNT; i++)
+            compare_after_load(hero, practice_levels[i]);
+    CHECK(practice_start(&w, 0, 1, 0));
+    step(75);
+    Preferences p;
+    prefs_load(&p, true);
+    SessionMenu session = {.world = &w, .openPause = true, .canSave = true};
+    SDL_Window *window = NULL;
+    SDL_Renderer *renderer = NULL;
+    CHECK(SDL_CreateWindowAndRenderer("pause test", 1000, 640, SDL_WINDOW_RESIZABLE, &window, &renderer));
+    key(SDLK_DOWN);
+    key(SDLK_DOWN);
+    key(SDLK_RETURN);
+    key(SDLK_RETURN);
+    key(SDLK_ESCAPE);
+    CHECK(launcher(&p, 2, "pause.bmp", renderer, &session));
+    int x = w.player.x;
+    step(15);
+    CHECK(w.player.x != x);
+    key(SDLK_DOWN);
+    key(SDLK_DOWN);
+    key(SDLK_DOWN);
+    key(SDLK_RETURN);
+    key(SDLK_RETURN);
+    CHECK(launcher(&p, 2, NULL, renderer, &session));
+    CHECK(session.loaded && w.player.x == x);
+    int last = save_latest(a.rom != NULL);
+    char path[2048];
+    SDL_snprintf(path, sizeof path, "%s/%s-%d.sav", getenv("AO_TEST_PREFS"), a.rom ? "snes" : "pc", last);
+    CHECK(SDL_SaveFile(path, "broken", 6));
+    CHECK(!save_restore(&w, last, &p.value[BEHAVIOR]) && w.player.x == x && w.loaded);
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(window);
+    world_free(&w);
+    entity_tables_free(&tables);
+    assets_close(&a);
+    SDL_Quit();
+    puts("Save, resume, replay and corruption checks passed");
+    return 0;
+}

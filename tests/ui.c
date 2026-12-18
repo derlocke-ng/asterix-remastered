@@ -1,0 +1,113 @@
+/* Exercise the real event loop with the SDL dummy video driver. */
+#include <SDL3/SDL_main.h>
+#include "frontend.h"
+#include "player.h"
+
+#define CHECK(expr)                                                                                          \
+    do {                                                                                                     \
+        if (!(expr)) die("ui.c:%d: %s (%s)", __LINE__, #expr, SDL_GetError());                               \
+    } while (0)
+
+static void key(SDL_Keycode code) {
+    SDL_Event e;
+    SDL_zero(e);
+    e.type = SDL_EVENT_KEY_DOWN;
+    e.key.key = code;
+    e.key.scancode = SDL_GetScancodeFromKey(code, NULL);
+    CHECK(SDL_PushEvent(&e));
+}
+
+static void controller(void) {
+    SDL_VirtualJoystickDesc desc;
+    SDL_INIT_INTERFACE(&desc);
+    desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+    SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
+    CHECK(id);
+    SDL_Joystick *js = SDL_OpenJoystick(id);
+    CHECK(js);
+    pad_connect();
+    CHECK(pad_connected());
+    SDL_Event e;
+    SDL_zero(e);
+    e.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+    e.gbutton.which = id;
+    e.gbutton.button = SDL_GAMEPAD_BUTTON_START;
+    CHECK(frontend_key(&e, true) == SDLK_F1);
+    CHECK(frontend_key(&e, false) == SDLK_RETURN);
+    CHECK(SDL_SetJoystickVirtualButton(js, SDL_GAMEPAD_BUTTON_SOUTH, true));
+    CHECK(SDL_SetJoystickVirtualButton(js, SDL_GAMEPAD_BUTTON_EAST, true));
+    CHECK(SDL_SetJoystickVirtualButton(js, SDL_GAMEPAD_BUTTON_WEST, true));
+    CHECK(SDL_SetJoystickVirtualAxis(js, SDL_GAMEPAD_AXIS_LEFTX, 24000));
+    SDL_UpdateJoysticks();
+    Preferences p;
+    prefs_load(&p, true);
+    CHECK(frontend_buttons(&p) == (IN_RIGHT | IN_JUMP | IN_ATTACK | IN_RUN));
+    CHECK(p.practice.snes);
+    CHECK(pause_event(&p, &e));
+    CHECK(bind_input(&p, PAUSE_KEY, true, SDL_GAMEPAD_BUTTON_NORTH));
+    CHECK(!pause_event(&p, &e));
+    e.gbutton.button = SDL_GAMEPAD_BUTTON_NORTH;
+    CHECK(pause_event(&p, &e));
+    bindings_default(&p);
+    p.waitRelease = true;
+    CHECK(frontend_buttons(&p) == IN_RIGHT && p.waitRelease);
+    for (int button = SDL_GAMEPAD_BUTTON_SOUTH; button <= SDL_GAMEPAD_BUTTON_WEST; button++)
+        CHECK(SDL_SetJoystickVirtualButton(js, button, false));
+    SDL_UpdateJoysticks();
+    CHECK(frontend_buttons(&p) == IN_RIGHT && !p.waitRelease);
+    CHECK(SDL_SetJoystickVirtualButton(js, SDL_GAMEPAD_BUTTON_EAST, true));
+    CHECK(SDL_SetJoystickVirtualButton(js, SDL_GAMEPAD_BUTTON_WEST, true));
+    SDL_UpdateJoysticks();
+    CHECK(combine_input(&p, IN_JUMP, 0) == IN_JUMP && !p.practice.snes);
+    CHECK(combine_input(&p, IN_JUMP, IN_RIGHT) == (IN_JUMP | IN_RIGHT) && p.practice.snes);
+    p.value[BEHAVIOR] = BEHAVIOR_DOS;
+    CHECK(combine_input(&p, 0, IN_JUMP) == IN_JUMP && !p.practice.snes);
+    p.value[BEHAVIOR] = BEHAVIOR_SNES;
+    CHECK(combine_input(&p, IN_JUMP, 0) == IN_JUMP && p.practice.snes);
+    CHECK(bind_input(&p, 5, true, SDL_GAMEPAD_BUTTON_NORTH));
+    CHECK(frontend_buttons(&p) == (IN_RIGHT | IN_ATTACK | IN_RUN));
+    SDL_CloseJoystick(js);
+    CHECK(SDL_DetachVirtualJoystick(id));
+    pad_close();
+}
+
+int main(int argc, char **argv) {
+    CHECK(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD));
+    SDL_Window *window = NULL;
+    SDL_Renderer *renderer = NULL;
+    CHECK(SDL_CreateWindowAndRenderer("UI test", 1000, 640, SDL_WINDOW_RESIZABLE, &window, &renderer));
+    SDL_WindowID id = SDL_GetWindowID(window);
+    Preferences p;
+    prefs_load(&p, true);
+    CHECK(SDL_SetWindowSize(window, 1030, 660));
+    const char *names[] = {"Sharp", "Smooth", "Scale3x", "Sprites 3x"};
+    for (int i = 1; i <= FILTER_COUNT; i++) {
+        key(SDLK_F4);
+        CHECK(!launcher(&p, 1, NULL, renderer, NULL));
+        CHECK(p.value[FILTER] == i % FILTER_COUNT && p.showFilter);
+        CHECK(!strcmp(filter_name(p.value[FILTER]), names[i % FILTER_COUNT]));
+        p.showFilter = false;
+    }
+    int w, h;
+    display_apply(&p, window, renderer, NULL, 320, 200, false);
+    CHECK(SDL_GetWindowSize(window, &w, &h) && w == 1030 && h == 660);
+    p.value[RESOLUTION] = 3;
+    display_apply(&p, window, renderer, NULL, 320, 200, true);
+    CHECK(SDL_GetWindowSize(window, &w, &h) && w == 1280 && h == 720);
+    CHECK(bind_input(&p, PAUSE_KEY, false, SDL_SCANCODE_Q));
+    SessionMenu session = {0};
+    key(SDLK_F4);
+    key(SDLK_Q);
+    CHECK(launcher(&p, 2, NULL, renderer, &session));
+    CHECK(p.value[FILTER] == FILTER_SMOOTH && SDL_GetWindowID(SDL_GetRenderWindow(renderer)) == id);
+    key(SDLK_ESCAPE);
+    CHECK(launcher(&p, 2, NULL, renderer, &session));
+    controller();
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+    puts("Window, input and filter checks passed");
+    return 0;
+}

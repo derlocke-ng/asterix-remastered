@@ -1,0 +1,5 @@
+#ifndef AO_VERSION_H
+#define AO_VERSION_H
+#define AO_VERSION "@AO_VERSION@"
+#define AO_TITLE "Asterix & Obelix Remastered  v" AO_VERSION
+#endif
