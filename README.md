@@ -24,7 +24,7 @@ Captured on PC in v0.1.0 at **2×** with the **Sharp** filter and experimental 1
 
 ## Download and play
 
-**Testing on a phone?** See the [Android and co-op preview](https://github.com/derlocke-ng/asterix-remastered/tree/v0.2.0-dev.2#android-and-co-op-preview) for the APK, touch controls and experimental standalone SNES play with cartridge audio.
+**Testing on a phone?** See the [Android and co-op preview](https://github.com/derlocke-ng/asterix-remastered/tree/v0.2.0-dev.3#android-and-co-op-preview) for the APK, touch controls and standalone cartridge play with the original HUD and four languages.
 
 ### Stable v0.1.0
 
@@ -37,7 +37,12 @@ Captured on PC in v0.1.0 at **2×** with the **Sharp** filter and experimental 1
 2. Select **Launch game**, then **1 Player Start**. Use Left or Right to pick your hero and Enter or A to confirm.
 3. Press **Esc** or **Start** during play to pause. Choose a slot, save, then use **Continue last save** in the launcher to pick up later.
 
-**European SNES levels** require both versions. Choose the PC file first, then the
+**European SNES levels** work with the cartridge alone in the
+[development preview](https://github.com/derlocke-ng/asterix-remastered/releases/tag/v0.2.0-dev.3).
+Choose a flag and confirm with Enter or A. Both heroes reached the credits on
+Medium with DOS behavior and the original playfield.
+
+**Stable v0.1.0** requires both versions. Choose the PC file first, then the
 European *Asterix & Obelix* cartridge (.sfc, .smc or ZIP). The port reads level data
 from the cartridge and still uses PC sprites, menus, music, animation and gameplay tables.
 The separate game called *Asterix* is incompatible.
