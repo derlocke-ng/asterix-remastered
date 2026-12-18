@@ -131,27 +131,46 @@ static void pc_opening(void) {
     u32 stories[6];
     for (int lang = 0; lang < 6; lang++) {
         screens_startup(&ui);
+        for (int i = 0; i < 528; i++) CHECK(screens_tick(&ui) == UI_STAY);
+        CHECK(ui.screen == PC_PUBLISHER && !ui.age);
         for (int i = 0; i < 534; i++) CHECK(screens_tick(&ui) == UI_STAY);
-        CHECK(ui.screen == PC_LANGUAGE);
+        CHECK(ui.screen == PC_LANGUAGE && !ui.age);
         screens_key(&ui, lang < 3 ? UI_LEFT : UI_RIGHT);
         for (int i = 0; i < 3 && ui.language != lang; i++) screens_key(&ui, UI_DOWN);
         CHECK(ui.language == lang);
         next_page();
-        CHECK(ui.screen == PC_STORY);
+        CHECK(ui.screen == PC_LANGUAGE && ui.flagConfirmed);
+        for (int i = 0; i < 86; i++) screens_tick(&ui);
+        CHECK(ui.screen == PC_STORY && !ui.age);
         for (int i = 0; i < 700; i++) screens_tick(&ui);
         screens_render(&ui, &fb);
         u32 hash = 0;
         for (int i = 0; i < fb.w * fb.h; i++) hash = hash * 31 + fb.px[i];
         for (int i = 0; i < lang; i++) CHECK(hash != stories[i]);
         stories[lang] = hash;
-        for (int i = 0; i < 3000 && ui.screen == PC_STORY; i++) screens_tick(&ui);
+        int ticks = 700;
+        while (ticks < 5000 && ui.screen == PC_STORY) {
+            screens_tick(&ui);
+            ticks++;
+        }
+        if (lang == 1) CHECK(ticks == 3572);
         CHECK(ui.screen == PC_CHASE && ui.chase);
-        for (int i = 0; i < 2700 && ui.screen == PC_CHASE; i++) {
+        for (int i = 0; i < 2841; i++) {
+            CHECK(ui.screen == PC_CHASE);
             if (!(i % 20)) screens_render(&ui, &fb);
             screens_tick(&ui);
         }
-        CHECK(ui.screen == TITLE && !ui.chase);
+        CHECK(ui.screen == TITLE && !ui.chase && ui.animateTitle);
     }
+    screens_startup(&ui);
+    next_page();
+    next_page();
+    for (int i = 0; i < 1620; i++) screens_tick(&ui);
+    CHECK(ui.screen == PC_STORY && !ui.age);
+    CHECK(screens_key(&ui, UI_BACK) == UI_STAY);
+    CHECK(ui.screen == PC_CHASE && ui.chase);
+    next_page();
+    CHECK(ui.screen == TITLE && !ui.chase);
     ui.language = 1;
 }
 
@@ -204,8 +223,9 @@ static void village(void) {
         next_page();
         page(PC_PUBLISHER, "publisher", 30);
         next_page();
-        page(PC_LANGUAGE, "language", 30);
+        page(PC_LANGUAGE, "language", 65);
         next_page();
+        next_page(); /* Skip the confirmation fade. */
         page(PC_STORY, "opening", 690);
         next_page();
         page(PC_CHASE, "chase", 1170);

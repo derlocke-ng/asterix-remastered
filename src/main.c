@@ -6,6 +6,8 @@
 #include <SDL3/SDL_main.h>
 
 #include "assets.h"
+#include "art.h"
+#include "dosclock.h"
 #include "version.h"
 #include "save.h"
 #include "frontend.h"
@@ -26,8 +28,7 @@
 
 /* DOS timing (OBELIX.EXE): IRQ0 divisor 0x4D58 -> 60.26 Hz; the main loop
  * runs 1.5 logic ticks per timer tick -> 90.4 Hz logic. */
-#define PIT_HZ          1193182ull
-#define GAME_FRAME_NS   (1000000000ull * 19800ull / PIT_HZ)
+#define GAME_FRAME_NS   (1000000000ull * DOS_PIT_DIVISOR / DOS_PIT_HZ)
 #define FREECAM_TICK_NS (1000000000ull / 50)
 #define SCREEN_TICK_NS  (1000000000ull / 60)
 #define DEFAULT_FB_W    320
@@ -824,14 +825,15 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
 
         if (ui.screen != PLAY) {
             Uint64 now = SDL_GetTicksNS();
-            acc += now - last;
+            /* Let --frames select an exact opening frame on any renderer. */
+            acc += opt.frames ? SCREEN_TICK_NS : now - last;
             last = now;
             while (acc >= SCREEN_TICK_NS && action == UI_STAY) {
                 acc -= SCREEN_TICK_NS;
                 action = screens_tick(&ui);
             }
             if (action == UI_STAY) {
-                audio_update(audio, prefs, ui.screen, g_w.game.level);
+                audio_update(audio, prefs, &ui, g_w.game.level);
                 screens_render(&ui, &video.fb);
                 video_present(&video, ui.palette, false);
                 if (opt.frames && ++frame >= opt.frames) running = false;
@@ -906,7 +908,7 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
             if (!g_play && !opt.frames) level_tick(lv, tick++);
         }
 
-        audio_update(audio, prefs, ui.screen, g_w.game.level);
+        audio_update(audio, prefs, &ui, g_w.game.level);
         view_render(&g_view, &video.fb, &g_w, &flags, g_play, g_difficulty);
         video_present(&video, lv->palette, true);
         if (ended) {
@@ -964,6 +966,7 @@ int main(int argc, char **argv) {
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
 #endif
+    SDL_SetAppMetadata("Asterix & Obelix Remastered", AO_VERSION, "io.github.derlockeng.asterix");
     SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_HIDAPI_COMBINE_JOY_CONS, "1", SDL_HINT_DEFAULT);
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         logw("SDL_Init: %s", SDL_GetError());
@@ -1005,6 +1008,7 @@ int main(int argc, char **argv) {
         SDL_Quit();
         return 1;
     }
+    window_icon(window);
     if (!opt.setScale) window_resolution(window, prefs.value[RESOLUTION]);
     do {
         bool home = false;

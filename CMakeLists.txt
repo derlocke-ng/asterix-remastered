@@ -185,11 +185,17 @@ endif()
 
 # A small OFL type atlas keeps the launcher self-contained, including before
 # the first run. See ui/OFL.txt for the Bangers and DM Sans licenses.
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ui/text.bin)
-file(READ "${CMAKE_CURRENT_SOURCE_DIR}/ui/text.bin" AO_FONT HEX)
-string(REGEX REPLACE "(..)" "0x\\1," AO_FONT "${AO_FONT}")
-string(REGEX REPLACE "(....................................................................................................)" "\\1\n" AO_FONT "${AO_FONT}")
-file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/font.inc" CONTENT "@AO_FONT@\n" @ONLY)
+function(embed_ui source output)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${source})
+  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/${source}" AO_BYTES HEX)
+  string(REGEX REPLACE "(..)" "0x\\1," AO_BYTES "${AO_BYTES}")
+  string(REGEX REPLACE "(....................................................................................................)" "\\1\n" AO_BYTES "${AO_BYTES}")
+  file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${output}" CONTENT "@AO_BYTES@\n" @ONLY)
+endfunction()
+embed_ui(ui/text.bin font.inc)
+if(NOT ANDROID)
+  embed_ui(ui/asterix.png icon.inc)
+endif()
 target_include_directories(aofront PUBLIC "${CMAKE_CURRENT_BINARY_DIR}")
 add_custom_command(TARGET asterix POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
   "${CMAKE_CURRENT_SOURCE_DIR}/ui/OFL.txt" "$<TARGET_FILE_DIR:asterix>/OFL.txt")

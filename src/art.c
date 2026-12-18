@@ -3,6 +3,25 @@
 #include "art.h"
 #include <zlib.h>
 
+/* Use the Android helmet even when launched outside a desktop menu.
+ * Android uses its own adaptive icon. Older system SDL builds lack PNG. */
+void window_icon(SDL_Window *window) {
+#if !defined(SDL_PLATFORM_ANDROID) && SDL_VERSION_ATLEAST(3, 4, 0)
+    static const u8 png[] = {
+#include "icon.inc"
+    };
+    SDL_Surface *icon = SDL_LoadPNG_IO(SDL_IOFromConstMem(png, sizeof png), true);
+    if (icon) {
+        SDL_SetWindowIcon(window, icon);
+        SDL_DestroySurface(icon);
+    } else {
+        logw("Window icon: %s", SDL_GetError());
+    }
+#else
+    (void)window;
+#endif
+}
+
 static SDL_Renderer *ren;
 static SDL_Texture *atlas, *sky;
 static u8 advance[4][224];

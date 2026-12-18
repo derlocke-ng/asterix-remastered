@@ -29,6 +29,8 @@ typedef struct {
     bool invalid;
     struct RomIntro *opening;
     struct PcChase *chase;
+    int openingDuration;
+    bool flagConfirmed, animateTitle;
     int language, collected;
     int score, coins, stars, time, percent;
     bool bonus;

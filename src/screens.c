@@ -2,6 +2,7 @@
 #include "romui.h"
 #include "romintro.h"
 #include "pcintro.h"
+#include "dosclock.h"
 #include "practice.h"
 
 /* Fixed menu sprite slots loaded by FUN_00417047. */
@@ -53,7 +54,72 @@ static u32 password(const Screens *s, int level) {
     return ptr(s, localized(s, 0x4437d8) + 4u * (u32)level);
 }
 
+/* DOS advances the 6-bit palette by one step per timer interrupt.
+ * Recompute from the source so stepping or rendering twice never compounds a fade. */
+static void pc_palette(Screens *s, int in, int out) {
+    /* Fade in caps the DAC value. Fade out subtracts from every channel,
+     * so dark map colours vanish sooner than the bright lettering. */
+    if (in < 0) in = 0;
+    int subtract = out < 63 ? 63 - out : 0;
+    bool still = s->screen == PC_LEGAL || s->screen == PC_PUBLISHER;
+    for (int i = 0; i < 768; i++) {
+        int idx = i / 3;
+        bool sprite = (idx >= 10 && idx < 16) || (idx >= 144 && idx < 246);
+        int v = s->bg.pixels && (still || !sprite) ? s->bg.cmap[i] >> 2 : s->base->pal6[i];
+        if (v > in) v = in;
+        v = v > subtract ? v - subtract : 0;
+        s->palette[i] = (u8)((v << 2) | (v >> 4));
+    }
+    memset(s->palette, 0, 3);
+}
+
+enum { PC_FLAG_TICKS = 1620, PC_CONFIRM_TICKS = 86 };
+
+static int opening_duration(const Screens *s, Screen screen) {
+    switch (screen) {
+    case PC_LEGAL: return 528;
+    case PC_PUBLISHER: return 534;
+    case PC_LANGUAGE: return PC_FLAG_TICKS;
+    case PC_CHASE: return PC_CHASE_TICKS;
+    case PC_STORY: {
+        u32 start = localized(s, 0x4343c3);
+        int lines = 0;
+        for (int i = 0; i < 1024; i++) {
+            u8 c = byte_at(s, start + i);
+            if (c == 0xff) break;
+            if (!c) lines++;
+        }
+        /* The text contains its own 21-line lead-in. Each new line
+         * consumes 70 IRQs, followed by fade-out and the song change. */
+        if (lines <= 21) return 1;
+        int ticks = (lines - 21) * 70 + 127 + 30;
+        return (int)(((uint64_t)ticks * DOS_PIT_DIVISOR * 60 + DOS_PIT_HZ - 1) / DOS_PIT_HZ);
+    }
+    default: return 0;
+    }
+}
+
+static void opening_palette(Screens *s) {
+    int in = (int)s->age, out = s->openingDuration - in;
+    if (s->screen == PC_CHASE) {
+        in -= PC_FOREST_START;
+        out = 63; /* The forest stays visible behind the title. */
+    } else if (s->screen == PC_STORY) {
+        out -= 31; /* Allow for the change to INTRO2 after fading the map. */
+    } else if (s->screen == PC_LEGAL) {
+        in -= 2;
+        out -= 2;
+    } else {
+        in--;
+        out -= s->screen == PC_PUBLISHER ? 8 : 4;
+    }
+    pc_palette(s, in, out);
+}
+
 static void show(Screens *s, Screen screen) {
+    s->animateTitle = s->screen == PC_CHASE && screen == TITLE;
+    s->flagConfirmed = false;
+    s->openingDuration = opening_duration(s, screen);
     s->screen = screen;
     s->age = 0;
     s->pageNo = 0;
@@ -85,14 +151,7 @@ static void show(Screens *s, Screen screen) {
         if (!data || !lbm_parse(data, size, &s->bg)) logw("cannot load %s", file);
         free(data);
     }
-    bool still = screen == PC_LEGAL || screen == PC_PUBLISHER;
-    for (int i = 0; i < 768; i++) {
-        int idx = i / 3;
-        bool sprite = (idx >= 10 && idx < 16) || (idx >= 144 && idx < 246);
-        u8 v = s->bg.pixels && (still || !sprite) ? s->bg.cmap[i] >> 2 : s->base->pal6[i];
-        s->palette[i] = (u8)((v << 2) | (v >> 4));
-    }
-    memset(s->palette, 0, 3);
+    pc_palette(s, 63, 63);
 }
 
 void screens_startup(Screens *s) {
@@ -180,13 +239,17 @@ static UiResult advance(Screens *s) {
 
 UiResult screens_key(Screens *s, UiKey key) {
     if (s->screen == PC_LANGUAGE) {
+        if (key == UI_BACK) { screens_title(s); return UI_STAY; }
+        if (s->flagConfirmed) return key == UI_OK ? advance(s) : UI_STAY;
         int column = s->language / 3, row = s->language % 3;
         if (key == UI_UP) row = (row + 2) % 3;
         if (key == UI_DOWN) row = (row + 1) % 3;
         if (key == UI_LEFT || key == UI_RIGHT) column = key == UI_RIGHT;
         s->language = column * 3 + row;
-        if (key == UI_OK) return advance(s);
-        if (key == UI_BACK) screens_title(s);
+        if (key == UI_OK) {
+            s->flagConfirmed = true;
+            s->age = PC_FLAG_TICKS - PC_CONFIRM_TICKS;
+        }
     } else if (s->screen == ROM_LANGUAGE) {
         if (key == UI_UP || key == UI_LEFT) s->language = (s->language + 3) % 4;
         if (key == UI_DOWN || key == UI_RIGHT) s->language = (s->language + 1) % 4;
@@ -252,22 +315,18 @@ UiResult screens_key(Screens *s, UiKey key) {
         }
     } else if (key == UI_OK || key == UI_BACK) {
         if (key == UI_BACK && s->screen == CREDITS) screens_title(s);
-        else return advance(s);
+        else if (s->screen == PC_STORY) {
+            show(s, PC_CHASE);
+            s->age = PC_FOREST_START; /* Skip the black lead-in on manual advance. */
+        } else return advance(s);
     }
     return UI_STAY;
 }
 
-/* The scroll includes its own leading and trailing blank lines. One pixel
- * takes seven logic ticks. Bound the text walk even on a damaged disc. */
-static int opening_scroll(Screens *s, bool draw);
-
 UiResult screens_tick(Screens *s) {
     s->age++;
-    int timeout = 0;
+    int timeout = s->openingDuration;
     switch (s->screen) {
-    case PC_LEGAL: case PC_PUBLISHER: timeout = 267; break;
-    case PC_STORY: timeout = opening_scroll(s, false); break;
-    case PC_CHASE: timeout = PC_CHASE_TICKS; break;
     case ROM_LEGAL: timeout = 600; break;
     case ROM_PUBLISHER: timeout = 240; break;
     case ROM_STORY: timeout = rom_story_ticks(s); break;
@@ -312,22 +371,22 @@ static void text(Screens *s, int slot, int x, int y, const char *str) {
     }
 }
 
-static int opening_scroll(Screens *s, bool draw) {
+static void opening_scroll(Screens *s) {
     u32 start = localized(s, 0x4343c3);
-    int x = 70, line = 0, scroll = (int)s->age * 3 / 14;
+    int elapsed = (int)dos_interrupts(s->age) - 63;
+    int x = 70, line = 0, scroll = elapsed > 0 ? elapsed / 7 : 0;
     for (int i = 0; i < 1024; i++) {
         u8 c = byte_at(s, start + i);
         if (c == 0xff) break;
         if (!c) {
             line++;
             x = 70;
-        } else if (draw) {
+        } else {
             int y = line * 10 - 10 - scroll;
             if (y > -12 && y < 200) stamp(s, GOLD, c - 32, x, y);
             x += advance_x(s, GOLD, c);
         }
     }
-    return line > 21 ? ((line - 21) * 140 + 2) / 3 : 1;
 }
 
 static void digits(Screens *s, int x, int y, int value, int n) {
@@ -346,9 +405,19 @@ static void title(Screens *s) {
         {"SCEGLI IL GIOCATORE", "DIFFICOLTA", "FACILE", "MEDIA", "DIFFICILE", "ESCI"}
     };
     const char *const *words = labels[s->language];
-    stamp(s, LOGO, 6, 117, 5);
-    stamp(s, LOGO, 7, 155, 31);
-    for (int i = 0; i < 6; i++) stamp(s, LOGO, i, 60 + i * 27, 44);
+    /* The small word slides in, then six individual letters drop and bounce. */
+    int step = s->animateTitle && s->age < 80 ? (int)s->age / 2 : 40;
+    static const int xPos[] = {58, 92, 123, 149, 168, 197};
+    static const int bounce[] = {0, 3, 5, 7, 8, 7, 6, 4, 2};
+    for (int i = 0; i < 6; i++) {
+        int d = step - 21 - i;
+        int lift = d < 0 ? -10 * d : d < 9 ? bounce[d] : 0;
+        stamp(s, LOGO, i, xPos[i], 40 - lift);
+    }
+    int xLogo = step <= 11 ? -53 + 10 * step : step <= 20 ? 57 + 5 * (step - 11)
+                           : step < 27 ? 105 + 2 * (step - 21) : 117;
+    stamp(s, LOGO, 6, xLogo, 5);
+    stamp(s, LOGO, 7, 154, 31);
     if (s->screen == CHARACTER) {
         text(s, GOLD, -1, 84, words[0]);
         for (int i = 0; i < 2; i++) {
@@ -467,18 +536,20 @@ static void credits(Screens *s) {
 
 void screens_render(Screens *s, Framebuffer *fb) {
     fb_clear(&s->page, 0);
+    if (s->openingDuration) opening_palette(s);
     if (s->bg.pixels) render_indexed_image(&s->page, s->bg.pixels, s->bg.width, s->bg.height);
     if (rom_only(s->assets)) rom_menu_draw(s);
     else switch (s->screen) {
     case PC_LEGAL: case PC_PUBLISHER: break;
     case PC_LANGUAGE: {
         u32 offset = (u32)s->language * 4;
-        spr_draw(&s->page, &s->banks[LOGO], 11 + (int)(s->age / 9 % 3),
+        bool confirm = s->flagConfirmed && s->age < PC_FLAG_TICKS - PC_CONFIRM_TICKS + 5;
+        spr_draw(&s->page, &s->banks[LOGO], confirm ? 12 : 11,
                  exe_i32(s->tables, 0x4342f6 + offset), exe_i32(s->tables, 0x43430e + offset),
                  exe_i32(s->tables, 0x434326 + offset) != 0, false);
         break;
     }
-    case PC_STORY: opening_scroll(s, true); break;
+    case PC_STORY: opening_scroll(s); break;
     case PC_CHASE: pc_chase_draw(s); break;
     case TITLE: case CHARACTER: title(s); break;
     case PASSWORD_ENTRY: case PASSWORD_CARD: password_screen(s); break;

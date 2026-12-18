@@ -11,6 +11,7 @@ struct Audio {
     SDL_AudioStream *stream;
     const Assets *assets;
     const char *song;
+    bool songGap;
     Music *music;
     RomAudio *cart;
     u8 *bank[3];
@@ -129,7 +130,7 @@ void audio_mix(Audio *a, const Preferences *prefs, float *out, int frames) {
         return;
     }
     SDL_memset(out, 0, (size_t)frames * 2 * sizeof(float));
-    music_render(a->music, out, frames, prefs->value[MUSIC_VOLUME] * .2f);
+    if (!a->songGap) music_render(a->music, out, frames, prefs->value[MUSIC_VOLUME] * .2f);
     float gain = prefs->value[EFFECT_VOLUME] * (.16f / 128);
     for (int i = 0; i < 48; i++) {
         Sample *s = a->sample + i;
@@ -146,8 +147,17 @@ void audio_mix(Audio *a, const Preferences *prefs, float *out, int frames) {
         out[i] = SDL_clamp(out[i], -1.f, 1.f);
 }
 
-void audio_update(Audio *a, const Preferences *prefs, Screen screen, int level) {
+void audio_update(Audio *a, const Preferences *prefs, const Screens *ui, int level) {
     if (!a) return;
+    Screen screen = ui->screen;
+    /* The DOS driver stops the score half a second before each automatic
+     * song change. A manual skip changes the screen immediately. */
+    bool gap = (screen == PC_STORY || screen == PC_CHASE) && ui->openingDuration > 0 &&
+               (int)ui->age >= ui->openingDuration - 30;
+    if (gap != a->songGap) {
+        SDL_ClearAudioStream(a->stream);
+        a->songGap = gap;
+    }
     if (a->cart) rom_audio_select(a->cart, screen, level);
     const char *name = a->cart ? NULL : audio_track(screen, level);
     if (name && a->music && (!a->song || strcmp(name, a->song))) {

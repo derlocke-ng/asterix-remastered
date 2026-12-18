@@ -1,5 +1,6 @@
 /* PC HMI and Standard MIDI scores and the disc's AdLib instrument banks. */
 #include "music.h"
+#include "dosclock.h"
 #include "opal/opal.h"
 #include <math.h>
 
@@ -28,6 +29,7 @@ struct Music {
     Event *events;
     size_t count, next;
     u32 sample, length;
+    bool dos;
     Channel channels[16];
     Note notes[VOICES];
     Opal chip;
@@ -87,7 +89,10 @@ static int earlier(const void *left, const void *right) {
 static void rewind_song(Music *m) {
     m->next = m->sample = 0;
     opalInit(&m->chip, MIX_RATE);
-    opalWriteReg(&m->chip, 0x105, 1); /* OPL3, both banks of two-operator channels */
+    if (m->dos)
+        opalWriteReg(&m->chip, 1, 0x20); /* OPL2 waveform select */
+    else
+        opalWriteReg(&m->chip, 0x105, 1);
     memset(m->notes, 0, sizeof m->notes);
     for (int i = 0; i < 16; i++)
         m->channels[i] = (Channel){.volume = 100, .expression = 127, .pan = 64};
@@ -112,6 +117,7 @@ bool music_load(Music *m, const u8 *d, size_t size) {
     /* HMP events are already timed in ticks per second. */
     u32 division = hmp ? rd32le(d + 0x38) : rd16be(d + 12);
     if (!tracks || tracks > 64 || !division || division >= 32768) return false;
+    m->dos = hmp;
     const u8 *p = d + (hmp ? 0x308 : 14);
     m->events = xcalloc(size / 2 + 1, sizeof(Event));
     for (u32 i = 0; i < tracks; i++) {
@@ -154,6 +160,10 @@ bool music_load(Music *m, const u8 *d, size_t size) {
                     ev.b = *p++;
                 }
             }
+            /* The DOS sequencer drains two 120 Hz ticks per IRQ, in
+             * track order. Only end-of-track (the only retained HMP meta
+             * event) rounds up, so an odd final tick gets a full IRQ. */
+            if (hmp && division == 120) ev.tick = tick / 2 + (op == 255 && (tick & 1));
             m->events[m->count++] = ev;
         }
     }
@@ -162,7 +172,10 @@ bool music_load(Music *m, const u8 *d, size_t size) {
     double samples = 0;
     for (size_t i = 0; i < m->count; i++) {
         Event *e = m->events + i;
-        samples += (e->tick - tick) * (double)tempo * MIX_RATE / (1000000.0 * division);
+        if (hmp && division == 120)
+            samples = e->tick * (double)DOS_PIT_DIVISOR * MIX_RATE / DOS_PIT_HZ;
+        else
+            samples += (e->tick - tick) * (double)tempo * MIX_RATE / (1000000.0 * division);
         if (samples > 600.0 * MIX_RATE) return false;
         e->sample = (u32)samples;
         tick = e->tick;
@@ -177,47 +190,92 @@ static int reg_channel(int voice) {
     return voice < 9 ? voice : 0x100 + voice - 9;
 }
 
+/* DOSBox SB16 captures show nine mono voices. Allow enough chip clocks
+ * between key-off and key-on for an immediate reuse to start a new attack. */
+static void write_reg(Music *m, int reg, int value) {
+    if (m->dos)
+        opalWriteRegBuffered(&m->chip, reg, value);
+    else
+        opalWriteReg(&m->chip, reg, value);
+}
+
+/* Measured from the game's HMI driver using velocity sweeps. The soft
+ * end has large steps, then the driver advances by one TL unit per step. */
+static int dos_level(int base, int velocity, int volume) {
+    static const int soft[] = {0, 5, 10, 15, 19, 22};
+    if (!volume) return 63;
+    int index = (((volume - 1) * 63) >> 7) * velocity >> 8;
+    int gain = index < 6 ? soft[index] : index + 20;
+    if (gain > 49) gain = 49;
+    return 63 - ((63 - base) * gain + 60) / 63;
+}
+
+static int reg_slot(int voice) {
+    int channel = voice % 9;
+    return (voice >= 9 ? 0x100 : 0) + (channel / 3) * 8 + channel % 3;
+}
+
 /* The two operators of a voice are three slots apart. Each BNK entry
  * contains two 13-byte parameter sets followed by the two waveforms. */
 static void instrument(Music *m, int voice) {
-    static const int slots[] = {0, 1, 2, 8, 9, 10, 16, 17, 18};
     const Note *n = &m->notes[voice];
     const Channel *c = &m->channels[n->channel];
-    int reg = reg_channel(voice);
     const u8 *patch = n->patch;
-    int connection = patch[14] & 1;
-    opalWriteReg(&m->chip, 0xc0 + reg, 0x30 | ((patch[4] & 7) << 1) | connection);
-    opalPan(&m->chip, voice, c->pan);
-    float gain = (float)n->velocity * c->volume * c->expression / (127.f * 127 * 127);
-    int attenuation = gain > 0 ? (int)lroundf(-8 * log2f(gain)) : 63;
+    int algorithm = ((patch[4] & 7) << 1) | (patch[14] & 1);
+    write_reg(m, 0xc0 + reg_channel(voice), algorithm | (m->dos ? 0 : 0x30));
+    if (!m->dos) opalPan(&m->chip, voice, c->pan);
+    int volume = c->volume * c->expression / 127;
+    int carrier = dos_level(patch[23] & 63, n->velocity, volume);
     for (int i = 0; i < 2; i++) {
         const u8 *p = patch + 2 + i * 13;
-        int offset = (reg & 0x100) + slots[voice % 9] + 3 * i;
-        /* Changing an FM modulator's level would change the timbre. */
-        int level = (p[8] & 63) + (i || connection ? attenuation : 0);
-        int flags = (p[10] ? 128 : 0) | (p[9] || c->vibrato ? 64 : 0) | (p[5] ? 32 : 0) | (p[11] ? 16 : 0);
-        opalWriteReg(&m->chip, 0x20 + offset, flags | (p[1] & 15));
-        opalWriteReg(&m->chip, 0x40 + offset, (p[0] << 6) | (level > 63 ? 63 : level));
-        opalWriteReg(&m->chip, 0x60 + offset, (p[3] << 4) | (p[6] & 15));
-        opalWriteReg(&m->chip, 0x80 + offset, (p[4] << 4) | (p[7] & 15));
-        opalWriteReg(&m->chip, 0xe0 + offset, patch[28 + i] & 7);
+        int offset = reg_slot(voice) + 3 * i;
+        int level = p[8] & 63;
+        if (m->dos) {
+            /* The driver also scales the modulator of melodic patches
+             * with zero feedback. Drums retain the bank's modulation. */
+            if (i || (!algorithm && n->channel != 9)) level = carrier;
+        } else if (i || (algorithm & 1)) {
+            float gain = (float)n->velocity * volume / (127.f * 127);
+            level += gain > 0 ? (int)lroundf(-8 * log2f(gain)) : 63;
+        }
+        int flags = (p[9] ? 128 : 0) | (p[10] || c->vibrato ? 64 : 0) | (p[5] ? 32 : 0) | (p[11] ? 16 : 0);
+        write_reg(m, 0x20 + offset, flags | (p[1] & 15));
+        write_reg(m, 0x40 + offset, (p[0] << 6) | (level > 63 ? 63 : level));
+        write_reg(m, 0x60 + offset, (p[3] << 4) | (p[6] & 15));
+        write_reg(m, 0x80 + offset, (p[4] << 4) | (p[7] & 15));
+        write_reg(m, 0xe0 + offset, patch[28 + i] & 7);
     }
 }
 
 static void pitch(Music *m, int voice) {
     Note *n = &m->notes[voice];
     const Channel *c = &m->channels[n->channel];
-    double hz = 440 * exp2((n->pitch - 69 + c->bend) / 12.);
-    double number = hz * 1048576 / OPAL_OPL3_SAMPLE_RATE;
     int block = 0;
-    while (number > 1023 && block < 7) {
-        number *= .5;
-        block++;
+    double number;
+    if (m->dos) {
+        /* HMI's F-numbers as observed before pitch bend. Block selection
+         * also affects key scaling and therefore the envelope. */
+        static const int fnum[] = {343, 363, 385, 408, 432, 458, 485, 514, 544, 577, 611, 647};
+        block = n->pitch / 12 - 1;
+        if (block < 0) block = 0;
+        if (block > 7) block = 7;
+        number = fnum[n->pitch % 12] * exp2(c->bend / 12.);
+        if (number >= 611 && block < 7 && n->channel != 9) {
+            number /= 2;
+            block++;
+        }
+    } else {
+        double hz = 440 * exp2((n->pitch - 69 + c->bend) / 12.);
+        number = hz * 1048576 / OPAL_OPL3_SAMPLE_RATE;
+        while (number > 1023 && block < 7) {
+            number *= .5;
+            block++;
+        }
     }
     int f = number > 1023 ? 1023 : (int)lround(number);
     int reg = reg_channel(voice);
-    opalWriteReg(&m->chip, 0xa0 + reg, f & 255);
-    opalWriteReg(&m->chip, 0xb0 + reg, (n->released ? 0 : 32) | (block << 2) | (f >> 8));
+    write_reg(m, 0xa0 + reg, f & 255);
+    write_reg(m, 0xb0 + reg, (n->released ? 0 : 32) | (block << 2) | (f >> 8));
 }
 
 static void release(Music *m, int voice) {
@@ -228,11 +286,11 @@ static void release(Music *m, int voice) {
 }
 
 static void start_note(Music *m, int channel, const Event *e) {
-    /* Use empty slots first, then let the longest release tail go. */
+    /* HMI reuses the lowest free channel, including release tails. */
     int voice = 0;
-    for (int i = 0; i < VOICES; i++) {
+    for (int i = 0; i < (m->dos ? 9 : VOICES); i++) {
         Note *n = &m->notes[i], *best = &m->notes[voice];
-        if (!n->patch) {
+        if (!n->patch || (m->dos && n->released)) {
             voice = i;
             break;
         }
@@ -240,6 +298,11 @@ static void start_note(Music *m, int channel, const Event *e) {
     }
     Note *n = &m->notes[voice];
     if (n->patch && !n->released) release(m, voice);
+    if (m->dos && n->patch) {
+        int slot = reg_slot(voice);
+        write_reg(m, 0x83 + slot, 15);
+        write_reg(m, 0x80 + slot, 15);
+    }
     bool drum = channel == 9;
     *n = (Note){.channel = channel,
                 .key = e->a,
@@ -272,6 +335,7 @@ static void event(Music *m, const Event *e) {
     } else if (op == 12) {
         c->program = e->a;
     } else if (op == 14 || op == 11) {
+        if (m->dos && op == 11 && (e->a == 10 || e->a == 1)) return;
         if (op == 14)
             c->bend = (e->a + e->b * 128 - 8192) / 4096.f;
         else
@@ -299,6 +363,8 @@ static void event(Music *m, const Event *e) {
 
 void music_render(Music *m, float *out, int frames, float volume) {
     if (!m || !m->length) return;
+    /* Match the SB16 mono mix at full volume, leaving headroom for effects. */
+    float gain = volume / (m->dos ? 16384.f : 32768.f);
     for (int i = 0; i < frames; i++) {
         if (m->sample >= m->length) rewind_song(m);
         while (m->next < m->count && m->events[m->next].sample <= m->sample)
@@ -306,7 +372,8 @@ void music_render(Music *m, float *out, int frames, float volume) {
         m->sample++;
         int16_t left, right;
         opalSample(&m->chip, &left, &right);
-        out[2 * i] += left * (volume / 32768.f);
-        out[2 * i + 1] += right * (volume / 32768.f);
+        if (m->dos) right = left;
+        out[2 * i] += left * gain;
+        out[2 * i + 1] += right * gain;
     }
 }

@@ -1108,6 +1108,8 @@ bool launcher(Preferences *prefs, int frames, const char *shot, SDL_Renderer *re
                  AO_TITLE, 1000, 640, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &l.window, &r)) {
         logw("Launcher: %s", SDL_GetError());
         return false;
+    } else {
+        window_icon(l.window);
     }
     SDL_SetRenderLogicalPresentation(r, 1000, 640, SDL_LOGICAL_PRESENTATION_LETTERBOX);
     int action = STAY;

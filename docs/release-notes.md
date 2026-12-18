@@ -1,3 +1,9 @@
+## DOS music, opening timing and Linux icon
+
+- Both opening themes, the title and the Village were compared with the DOS game in DOSBox. The score now plays on nine mono FM voices with corrected pitch, vibrato, tremolo, volume and loop timing. Windows MIDI remains available as a fallback.
+- The logos fade in and out, the map text scrolls at the DOS speed and the forest chase leads into the animated title. The original pauses between songs are back. Press **Enter** or **A** to skip a scene.
+- The AppImage and game window now use the winged helmet from Android. If your application menu still shows the old disc, refresh the entry in your AppImage manager.
+
 ## PC opening, music and act numbers
 
 Start a **solo PC game** to see the copyright screen, Infogrames logo, six language flags, scrolling map and animated chase. Move with the arrows or D-pad. Press **Enter** or **A** to confirm or skip a scene. A save resumes in the selected language.

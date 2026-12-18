@@ -60,7 +60,7 @@ the state after replaying seven frames. These tests cover specific routes and se
 ./build/asterix --list
 ./build/asterix --level GAMES --character asterix "/path/to/PC.iso"
 ./build/asterix --behavior dos --filter sprites "/path/to/PC.iso"
-./build/asterix --menu --frames 1 --shot opening.bmp "/path/to/PC.iso"
+./build/asterix --menu --frames 125 --shot opening.bmp "/path/to/PC.iso"
 ```
 
 The PC loader supports flat ISO-9660 data images with 2048-byte sectors, the
@@ -107,11 +107,18 @@ The extra captions in `src/hud.c` leave the stage clock and input logic untouche
 
 `src/music.c` reads HMI sequences from the EPF and falls back to Standard MIDI.
 HMI stores deltas in little-endian seven-bit groups and supplies ticks per second.
-MIDI uses a tempo map. Both feed the same 18-voice player, which programs the
-two operators from MELODIC.BNK and DRUM.BNK. The [Opal core](../third_party/opal)
-is included under the [MIT license](../third_party/opal/LICENSE.txt).
-The mapping of velocity, modulation and voice allocation is approximate.
-The audio test checks playback in both formats, truncation and uneven buffer sizes.
+For the DOS scores, the game processes two score ticks per timer interrupt.
+The player uses nine mono FM voices. Standard MIDI uses its tempo map and
+up to 18 stereo voices. The two paths use MELODIC.BNK and DRUM.BNK with
+the [Opal core](../third_party/opal) under the [MIT license](../third_party/opal/LICENSE.txt).
+The audio test checks truncation, buffer boundaries, voice output and the
+loop times of the opening and Village. See the [DOSBox measurements](dosbox-comparison.md).
+
+With `--menu --frames N`, each frame advances the opening by one 60 Hz tick.
+The first logo fades in from black. The 256 px AppImage and desktop window
+icon in `ui/asterix.png` uses the paths from the [Android helmet](../android/res/drawable/helmet.xml)
+on the same sky blue background. The desktop file and SDL application ID
+both use `io.github.derlockeng.asterix`.
 
 ## Cartridge audio
 
@@ -150,7 +157,7 @@ Run the local game tests before pushing to main. The workflow builds on Ubuntu,
 tests the Linux AppImage, and launches the Windows ZIP's executable on Windows.
 Pull requests only build and test. On main, a version without a tag publishes
 `v<VERSION>` at the tested commit. For a prerelease, push a branch named `preview/v<VERSION>` with a suffixed
-version such as `preview/v0.2.0-dev.4`. The workflow requires a matching branch and
+version such as `preview/v0.2.0-dev.5`. The workflow requires a matching branch and
 version. It builds and signs the APK on a separate runner, checks the packages
 and publishes the tested commit as a prerelease. Existing tags
 are skipped. A manual run on main can retry a failed build.

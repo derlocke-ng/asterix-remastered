@@ -60,7 +60,7 @@ int main(int argc, char **argv) {
     prefs_load(&prefs, true);
     prefs.value[MUSIC_VOLUME] = 0;
     prefs.value[EFFECT_VOLUME] = 5;
-    audio_update(audio, &prefs, PLAY, 0);
+    audio_update(audio, &prefs, &(Screens){.screen = PLAY}, 0);
     audio_pause(audio, true);
     const int fx[] = {FX_MENU, FX_NAVIGATE, FX_COIN, FX_STAR, FX_LIFE, FX_FALL, FX_HIT,
                       FX_HURT_A, FX_HURT_O, FX_LAND, FX_SWING, FX_SKID, FX_SAFE, FX_BIRD,
