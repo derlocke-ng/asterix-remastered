@@ -28,7 +28,8 @@ picker opened in an emulator. Full phone gameplay still needs testing.
 | **Mountain slide** | **Olympic hurdles** |
 | ![Obelix slides down a snowy slope](docs/screenshots/obelix-mountain.png) | ![Asterix clears the first hurdle ahead of the other runners](docs/screenshots/asterix-hurdles.png) |
 
-Captured in v0.1.0 with the experimental 16:9 playfield and Sprites 3x filter.
+Captured on PC in v0.1.0 at **2×** with the **Sharp** filter and experimental 16:9 playfield.
+[Compare the four graphics filters](#graphics-filters).
 
 ## Download and play the preview
 
@@ -89,6 +90,17 @@ during gameplay. **Behavior** is independent of the game files. Auto follows the
 last active device, using DOS movement on keyboard and SNES movement on gamepad.
 Select a fixed behavior to keep it while switching devices.
 
+## Graphics filters
+
+Press **F4** during play to cycle through the filters. Each image shows the same frame
+at 2×. Open an image at full size to see the edges of the wings and the palm leaves.
+
+| Sharp | Smooth |
+| :---: | :---: |
+| ![Sharp preserves square pixels](docs/screenshots/asterix-nile.png) | ![Smooth blends adjacent pixels](docs/screenshots/filter-smooth.png) |
+| **Scale3x** | **Sprites 3x** |
+| ![Scale3x rounds edges across the scene](docs/screenshots/filter-scale3x.png) | ![Sprites 3x processes the characters and leaves the scenery pixelated](docs/screenshots/filter-sprites.png) |
+
 ## Display, saves and practice
 
 | Level select and cheats | Pause and save slots |
@@ -96,7 +108,6 @@ Select a fixed behavior to keep it while switching devices.
 | ![Debug menu with stages and five practice options](docs/screenshots/level-select.png) | ![Obelix saved in the village in slot one](docs/screenshots/save-game.png) |
 
 - Resize the same window from the launcher through gameplay, or pick a resolution in Settings.
-  F4 cycles Sharp, Smooth, Scale3x and Sprites 3x. The last filter affects gameplay sprites.
 - PC, paired and ROM-only runs each have three local save slots. Use the same game files and a
   compatible build to resume. Save before selecting another stage.
 - F3 starts any of 44 stages, including 16 bonus rooms. Try Half speed or Auto sprint.

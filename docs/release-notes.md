@@ -12,3 +12,11 @@ GitHub Actions builds and signs this preview with a temporary development key. A
 - **PC campaign** — The tested setup uses Medium, DOS behavior and the original playfield. Both heroes reached the credits on the tested PC routes.
 
 For Windows, extract the ZIP and open **asterix.exe**. For Linux, make the AppImage executable and launch it. Versioned downloads match their shorter counterparts. No retail game files are included.
+
+## PC gameplay
+
+| Asterix on the Nile | Obelix crossing the Channel |
+| :---: | :---: |
+| ![Asterix jumps beside a boat](https://raw.githubusercontent.com/derlocke-ng/asterix-remastered/v0.2.0-dev.1/docs/screenshots/asterix-nile.png) | ![Obelix rides a wave](https://raw.githubusercontent.com/derlocke-ng/asterix-remastered/v0.2.0-dev.1/docs/screenshots/obelix-crossing.png) |
+
+PC captures from v0.1.0 with Sharp at 2×. [Compare all four filters on the same frame](https://github.com/derlocke-ng/asterix-remastered/tree/v0.2.0-dev.1#graphics-filters).
