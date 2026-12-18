@@ -22,7 +22,10 @@ enum {
     FX_JUMP_O = 32 + 6,
     FX_SWING = 32 + 7,
     FX_HIT = 32 + 8,
-    FX_HURT_O = 32 + 9
+    FX_HURT_O = 32 + 9,
+    /* Extra cartridge cues live outside the three PC banks. */
+    FX_LAND = 48,
+    FX_NAVIGATE = 49
 };
 #define SOUND(id) (UINT64_C(1) << (id))
 

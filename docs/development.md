@@ -73,6 +73,20 @@ ROM-only play uses a custom menu, HUD and cartridge sprite decoder with the
 shared PC-derived simulation. All 44 stages have startup checks with both heroes.
 The PC route recording diverged on the Crossing when played with ROM data alone.
 
+## Cartridge audio
+
+The `rom_audio` test runs without PC support files. It checks music on five screens
+and all stage selections, renders two minutes of Village through different buffer
+sizes, checks separate volume controls and exercises 19 sound events.
+
+`src/romaudio.c` reads the European cartridge’s RNC2 transfer blocks at file
+offsets `0x10cb10` and `0x70000`. It uses the instrument table, the common BRR
+bank and the extra sample pointers at `0x18215`. Each 90-byte level record
+selects a score. The eight music parts and two effect voices advance on
+separate clocks, with linear interpolation and approximate envelopes and echo.
+Neither the console nor its audio CPU is emulated. Some effect assignments and
+sports cues still need comparison. Keep ROM files and audio dumps private.
+
 ## Code map
 
 - `src/touch.c` handles multitouch. `peer.c` exchanges inputs and checks simulation state.
@@ -94,7 +108,7 @@ Run the local game tests before pushing to main. The workflow builds on Ubuntu,
 tests the Linux AppImage, and launches the Windows ZIP's executable on Windows.
 Pull requests only build and test. On main, a version without a tag publishes
 `v<VERSION>` at the tested commit. For a prerelease, push a branch named `preview/v<VERSION>` with a suffixed
-version such as `preview/v0.2.0-dev.1`. The workflow requires a matching branch and
+version such as `preview/v0.2.0-dev.2`. The workflow requires a matching branch and
 version. It builds and signs the APK on a separate runner, checks the packages
 and publishes the tested commit as a prerelease. Existing tags
 are skipped. A manual run on main can retry a failed build.

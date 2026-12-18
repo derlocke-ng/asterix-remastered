@@ -338,17 +338,18 @@ static World g_w; /* the running game (see world.h) */
 static bool g_play = true;
 static View g_view;
 
-static UiResult menu_key(Screens *s, SDL_Keycode key) {
+static UiResult menu_key(Screens *s, SDL_Keycode key, Audio *audio) {
+    UiKey action;
     switch (key) {
     case SDLK_UP:
-    case SDLK_W: return screens_key(s, UI_UP);
+    case SDLK_W: action = UI_UP; break;
     case SDLK_DOWN:
-    case SDLK_S: return screens_key(s, UI_DOWN);
+    case SDLK_S: action = UI_DOWN; break;
     case SDLK_LEFT:
-    case SDLK_A: return screens_key(s, UI_LEFT);
+    case SDLK_A: action = UI_LEFT; break;
     case SDLK_RIGHT:
-    case SDLK_D: return screens_key(s, UI_RIGHT);
-    case SDLK_ESCAPE: return screens_key(s, UI_BACK);
+    case SDLK_D: action = UI_RIGHT; break;
+    case SDLK_ESCAPE: action = UI_BACK; break;
     case SDLK_RETURN:
     case SDLK_KP_ENTER:
     case SDLK_SPACE:
@@ -356,9 +357,14 @@ static UiResult menu_key(Screens *s, SDL_Keycode key) {
     case SDLK_V:
     case SDLK_B:
     case SDLK_X:
-    case SDLK_Z: return screens_key(s, UI_OK);
+    case SDLK_Z: action = UI_OK; break;
     default: return UI_STAY;
     }
+    if (action == UI_OK)
+        audio_trigger(audio, SOUND(FX_MENU));
+    else if (action != UI_BACK)
+        audio_trigger(audio, SOUND(FX_NAVIGATE));
+    return screens_key(s, action);
 }
 
 /* level_main_loop start for game.nextLevel */
@@ -626,7 +632,7 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
     clamp_camera(lv, &video.fb, camX, camY);
     update_title(&video, lv, *camX, *camY);
 
-    Audio *audio = opt.frames || rom_only(&assets) ? NULL : audio_open(&assets);
+    Audio *audio = opt.frames ? NULL : audio_open(&assets);
     const bool *keys = SDL_GetKeyboardState(NULL);
     Uint64 tickNs = g_play ? GAME_FRAME_NS : FREECAM_TICK_NS;
     Uint64 last = SDL_GetTicksNS();
@@ -718,9 +724,7 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
                 continue;
             }
             if (ui.screen != PLAY && key != SDLK_F4 && key != SDLK_F11 && key != SDLK_F12) {
-                if (key == SDLK_RETURN || key == SDLK_SPACE || key == SDLK_KP_ENTER)
-                    audio_trigger(audio, SOUND(FX_MENU));
-                action = menu_key(&ui, key);
+                action = menu_key(&ui, key, audio);
                 if (action != UI_STAY) break;
                 continue;
             }

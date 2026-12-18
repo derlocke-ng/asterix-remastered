@@ -447,7 +447,7 @@ static void game_page(Launcher *l) {
         while (pc > l->prefs->pc && pc[-1] != '/' && pc[-1] != '\\')
             pc--;
         if (!*pc)
-            info = "ROM only  /  Experimental, no audio";
+            info = "ROM only  /  Experimental, cartridge audio";
         else if (text_width(SMALL, pc) > 235)
             info = "Using PC support files";
         else {

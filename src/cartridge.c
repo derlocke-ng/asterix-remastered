@@ -123,6 +123,12 @@ static int config_index(int level) {
     return level < 0 || (size_t)level >= sizeof configs / sizeof *configs ? -1 : configs[level];
 }
 
+int cartridge_score(const u8 *rom, int level) {
+    int index = config_index(level);
+    if (level == 12 || level == 28) index = 34; /* stadium and podium */
+    return index < 0 ? 0 : rd16le(rom + 0x8307 + 90 * index);
+}
+
 static bool replace(Blob *to, Blob from) {
     if (!from.data) return false;
     free(to->data);

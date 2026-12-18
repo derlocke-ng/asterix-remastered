@@ -7,13 +7,15 @@ Play as Asterix or Obelix on Linux, Windows and Android.
 This unofficial native port brings save slots, rewind, gamepad controls, graphics filters
 and a resizable window to the reverse-engineered PC game.
 
+[Website and setup guide](https://derlocke-ng.github.io/asterix-remastered/#play) · [Making of](https://derlocke-ng.github.io/asterix-remastered/#story)
+
 **You need your own game files.** No original game data or emulator is included.
 
 ## Android and co-op preview
 
-[Download the Android APK](https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.1/Asterix-Obelix-Android.apk) or [see all preview builds](https://github.com/derlocke-ng/asterix-remastered/releases/tag/v0.2.0-dev.1).
+[Download the Android APK](https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.2/Asterix-Obelix-Android.apk) or [see all preview builds](https://github.com/derlocke-ng/asterix-remastered/releases/tag/v0.2.0-dev.2).
 On Android 8 or newer (ARM64 or x86-64), open **Browse files** and select your game.
-The preview uses a temporary signing key. Changing builds may require an uninstall,
+The preview uses a temporary signing key. Switching from dev.1 requires an uninstall,
 which clears local saves and imported copies. Keep your original game files.
 
 Touch the left pad to move and the buttons on the right to run, jump and punch.
@@ -35,8 +37,8 @@ Captured on PC in v0.1.0 at **2×** with the **Sharp** filter and experimental 1
 
 | Platform | Download | Start |
 | --- | --- | --- |
-| Windows x64 | [Windows ZIP](https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.1/Asterix-Obelix-Windows-x64.zip) | Extract the whole ZIP. Run `asterix.exe` with `SDL3.dll` beside it. |
-| Linux x86-64 | [AppImage](https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.1/Asterix-Obelix-x86_64.AppImage) | Make the file executable in Properties or run `chmod +x Asterix-Obelix-x86_64.AppImage`, then open it. |
+| Windows x64 | [Windows ZIP](https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.2/Asterix-Obelix-Windows-x64.zip) | Extract the whole ZIP. Run `asterix.exe` with `SDL3.dll` beside it. |
+| Linux x86-64 | [AppImage](https://github.com/derlocke-ng/asterix-remastered/releases/download/v0.2.0-dev.2/Asterix-Obelix-x86_64.AppImage) | Make the file executable in Properties or run `chmod +x Asterix-Obelix-x86_64.AppImage`, then open it. |
 
 1. Browse for or drop a **PC ISO**, ZIP containing `OBELIX.EPF`, or the installed `OBELIX.EPF` onto the launcher. You can also browse with **Ctrl+O**, pass the path on the command line or drop the file onto the Windows executable.
 2. Select **Launch game**, then **1 Player Start**. Use Left or Right to pick your hero and Enter or A to confirm.
@@ -44,8 +46,9 @@ Captured on PC in v0.1.0 at **2×** with the **Sharp** filter and experimental 1
 
 **European SNES cartridge** — Open a European *Asterix & Obelix* cartridge
 (.sfc, .smc or ZIP) by itself. The experimental ROM-only mode draws a new HUD
-and menu because the PC originals use separate sprite files. Audio is missing
-and a complete playthrough is unverified. For the paired mode, supply the PC
+and menu because the PC originals use separate sprite files. Music and sound effects now play from the cartridge itself.
+Use Settings to adjust their volumes separately. The mix and some effects are
+approximate, and a complete ROM-only playthrough is unverified. For the paired mode, supply the PC
 file explicitly using `--pc-data`. The separate game called *Asterix* is incompatible.
 
 ## Two players

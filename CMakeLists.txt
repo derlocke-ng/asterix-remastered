@@ -86,7 +86,7 @@ add_library(aocore STATIC
 target_include_directories(aocore PUBLIC src)
 target_link_libraries(aocore PRIVATE ZLIB::ZLIB)
 
-add_library(aofront STATIC src/frontend.c src/peer.c src/touch.c src/save.c src/launcher.c src/art.c src/audio.c src/music.c)
+add_library(aofront STATIC src/frontend.c src/peer.c src/touch.c src/save.c src/launcher.c src/art.c src/audio.c src/music.c src/romaudio.c)
 target_link_libraries(aofront PUBLIC aocore asterix_sdl PRIVATE ZLIB::ZLIB)
 if(WIN32)
   target_link_libraries(aofront PRIVATE ws2_32)
@@ -139,7 +139,10 @@ if(BUILD_TESTING)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/rom-only")
     add_test(NAME rom_only COMMAND cartridge_test "${ASTERIX_TEST_ROM}")
     add_test(NAME rom_only_saves COMMAND save_test "${ASTERIX_TEST_ROM}")
-    set_tests_properties(rom_only rom_only_saves PROPERTIES TIMEOUT 90
+    add_executable(rom_audio_test tests/romaudio.c)
+    target_link_libraries(rom_audio_test PRIVATE aofront)
+    add_test(NAME rom_audio COMMAND rom_audio_test "${ASTERIX_TEST_ROM}")
+    set_tests_properties(rom_only rom_only_saves rom_audio PROPERTIES TIMEOUT 90
       WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/rom-only"
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;AO_TEST_PREFS=${CMAKE_CURRENT_BINARY_DIR}/test-save-rom;AO_PC_DATA=")
   endif()

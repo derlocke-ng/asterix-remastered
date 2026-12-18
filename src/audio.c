@@ -1,5 +1,6 @@
 #include "audio.h"
 #include "music.h"
+#include "romaudio.h"
 
 typedef struct {
     const u8 *data;
@@ -11,6 +12,7 @@ struct Audio {
     const Assets *assets;
     const char *song;
     Music *music;
+    RomAudio *cart;
     u8 *bank[3];
     Sample sample[48];
 };
@@ -47,6 +49,15 @@ Audio *audio_open(const Assets *assets) {
         return NULL;
     }
     a->assets = assets;
+    if (rom_only(assets)) {
+        a->cart = rom_audio_new(assets->rom);
+        if (!a->cart) {
+            logw("Cannot load cartridge audio banks");
+            audio_close(a);
+            return NULL;
+        }
+        return a;
+    }
     for (int i = 0; i < 3; i++)
         if (!load_samples(a, i)) logw("Cannot read SAMPLES%d.DAT", i + 1);
     a->music = music_create(assets);
@@ -57,6 +68,7 @@ Audio *audio_open(const Assets *assets) {
 void audio_close(Audio *a) {
     if (!a) return;
     if (a->stream) SDL_DestroyAudioStream(a->stream);
+    rom_audio_free(a->cart);
     music_free(a->music);
     for (int i = 0; i < 3; i++)
         free(a->bank[i]);
@@ -97,11 +109,20 @@ const char *audio_track(Screen screen, int level) {
 
 void audio_trigger(Audio *a, uint64_t sounds) {
     if (!a) return;
+    if (a->cart) {
+        rom_audio_trigger(a->cart, sounds);
+        return;
+    }
     for (int i = 0; sounds && i < 48; i++, sounds >>= 1)
         if (sounds & 1) a->sample[i].cursor = 0;
 }
 
 void audio_mix(Audio *a, const Preferences *prefs, float *out, int frames) {
+    if (a->cart) {
+        rom_audio_render(a->cart, out, frames, prefs->value[MUSIC_VOLUME] * .2f,
+                         prefs->value[EFFECT_VOLUME] * .2f);
+        return;
+    }
     SDL_memset(out, 0, (size_t)frames * 2 * sizeof(float));
     music_render(a->music, out, frames, prefs->value[MUSIC_VOLUME] * .2f);
     float gain = prefs->value[EFFECT_VOLUME] * (.16f / 128);
@@ -122,7 +143,8 @@ void audio_mix(Audio *a, const Preferences *prefs, float *out, int frames) {
 
 void audio_update(Audio *a, const Preferences *prefs, Screen screen, int level) {
     if (!a) return;
-    const char *name = audio_track(screen, level);
+    if (a->cart) rom_audio_select(a->cart, screen, level);
+    const char *name = a->cart ? NULL : audio_track(screen, level);
     if (name && a->music && (!a->song || strcmp(name, a->song))) {
         a->song = name;
         size_t size = 0;

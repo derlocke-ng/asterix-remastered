@@ -726,6 +726,7 @@ static void st_fall(Player *p, const Level *lv, int camX, int camY, int screenW,
         land = !(d >= 0 || p->lastDelta < 0 || d < -0xb);
     }
     if (land) {
+        p->sounds |= SOUND(FX_LAND);
         p->launched = false;
         p->y += d << 16;
         p->vy = 0;
