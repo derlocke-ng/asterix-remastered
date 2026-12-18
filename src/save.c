@@ -169,6 +169,8 @@ bool save_restore(World *w, int slot, int *behavior) {
     if (ok) {
         world_snapshot(next, (u8 *)(h + 1), true);
         ok = consistent(next, &info);
+        if (ok && rom_only(next->assets))
+            level_refresh_sprite_palette(&next->lv, &next->dac, next->basePal);
     }
     if (ok) {
         EntityTables *dest = w->ent;

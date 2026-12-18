@@ -68,6 +68,25 @@ int main(int argc, char **argv) {
     CHECK(assets_open(&a, argv[1]) && base_palette_load(&palette, &a));
     CHECK(entity_tables_load(&tables, &a));
     CHECK(world_init(&w, &a, &palette, &tables, "VILLAGE", 320, 200, 1));
+    if (rom_only(&a)) {
+        /* Simulate a pre-update save with obsolete fixed colours and fog.
+         * The tile colour in the save must survive the sprite refresh. */
+        CHECK(practice_start(&w, 0, 1, 0));
+        int mode, colour = 182 * 3;
+        u8 shield = w.lv.palette[colour], fog = w.lv.whiten[182];
+        w.dac.pal6[colour] ^= 1;
+        w.dac.actend8[colour] ^= 1;
+        w.lv.pal6[colour] ^= 1;
+        w.lv.palette[colour] ^= 1;
+        w.lv.whiten[182] ^= 1;
+        w.lv.palette[3 * PAL_TILE_BASE] ^= 1;
+        u8 tile = w.lv.palette[3 * PAL_TILE_BASE];
+        CHECK(save_write(&w, 1, BEHAVIOR_SNES));
+        CHECK(save_restore(&w, 1, &mode));
+        CHECK(w.dac.pal6[colour] == palette.pal6[colour] && w.dac.actend8[colour] == palette.actend8[colour]);
+        CHECK(w.lv.pal6[colour] == palette.pal6[colour] && w.lv.palette[colour] == shield);
+        CHECK(w.lv.whiten[182] == fog && w.lv.palette[3 * PAL_TILE_BASE] == tile);
+    }
     for (int hero = 0; hero < 2; hero++)
         for (int i = 0; i < PRACTICE_COUNT; i++)
             compare_after_load(hero, practice_levels[i]);

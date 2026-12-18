@@ -152,6 +152,7 @@ const char *level_tileset_parent(const char *name);
 
 bool level_load(Level *lv, const Assets *a, const char *name, const BasePalette *base);
 void level_free(Level *lv);
+void level_refresh_sprite_palette(Level *lv, BasePalette *dac, const BasePalette *base);
 
 /* Advance per-frame state (auto-scrolling parallax rows). */
 void level_tick(Level *lv, u32 tick);

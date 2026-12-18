@@ -201,6 +201,23 @@ static void build_palette(Level *lv, const BasePalette *base) {
     for (int i = 0; i < 768; i++) lv->palette[i] = dac6_to_8(lv->pal6[i]);
 }
 
+/* Older saves may contain a previous renderer's fixed sprite colours.
+ * Rebuild fog from the room's initial colours, including tiles inherited
+ * from the parent room. Then put the saved colour cycles back in place. */
+void level_refresh_sprite_palette(Level *lv, BasePalette *dac, const BasePalette *base) {
+    enum { TILES = 3 * PAL_SPRITE_BASE };
+    if (!memcmp(dac->pal6 + TILES, base->pal6 + TILES, sizeof dac->pal6 - TILES)) return;
+    u8 tiles6[TILES], tiles8[TILES];
+    memcpy(tiles6, lv->pal6, TILES);
+    memcpy(tiles8, lv->palette, TILES);
+    memcpy(dac->pal6 + TILES, base->pal6 + TILES, sizeof dac->pal6 - TILES);
+    memcpy(dac->actend8 + TILES, base->actend8 + TILES, sizeof dac->actend8 - TILES);
+    build_palette(lv, dac);
+    build_whiten(lv);
+    memcpy(lv->pal6, tiles6, TILES);
+    memcpy(lv->palette, tiles8, TILES);
+}
+
 /* ── CYC colour cycling ─────────────────────────────────────────────────── */
 
 static void parse_cycles(Level *lv) {
