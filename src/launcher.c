@@ -6,7 +6,7 @@
 #include "entity.h"
 
 enum { GAME, SETTINGS, CONTROLS, DEBUG_PAGE, PAGES };
-enum { EMPTY, PC, SNES, NEED_PC, INVALID };
+enum { EMPTY, PC, SNES, INVALID };
 enum {
     NONE,
     TAB_GAME,
@@ -18,7 +18,7 @@ enum {
     PASTE,
     LAUNCH,
     EXIT_BUTTON,
-    SUPPORT,
+    PLAYERS,
     CONTINUE_GAME,
     RESUME_RUN,
     SLOT,
@@ -161,7 +161,7 @@ typedef struct {
     SDL_Window *window;
     Preferences *prefs;
     int page, focus, hot, kind;
-    bool paused, dragging, editing, selectAll, pending, support;
+    bool paused, dragging, editing, selectAll, pending;
     int cursor, capture, group;
     bool conflict;
     SessionMenu *session;
@@ -186,18 +186,16 @@ static void check_path(Launcher *l) {
     Assets assets;
     BasePalette base;
     EntityTables tables = {0};
-    if (assets_open_game(&assets, l->path, l->prefs->pc) && assets_exists(&assets, "VILLAGE.TET") &&
-        base_palette_load(&base, &assets) && entity_tables_load(&tables, &assets)) {
+    if (assets_open_game(&assets, l->path, l->prefs->pc) &&
+        (rom_only(&assets) || assets_exists(&assets, "VILLAGE.TET")) && base_palette_load(&base, &assets) &&
+        entity_tables_load(&tables, &assets)) {
         l->kind = assets.rom ? SNES : PC;
-        l->slot = save_latest(assets.rom != NULL);
-        prefs_path(l->prefs->pc, assets.rom ? assets.companion : l->path);
+        l->slot = save_latest(save_source(&assets));
+        if (assets.rom) prefs_path(l->prefs->pc, assets.companion);
     } else {
         l->kind = INVALID;
         switch (assets.kind) {
-        case CART_OBELIX:
-            l->kind = NEED_PC;
-            l->error = "Add PC files for sprites, menus and animation tables.";
-            break;
+        case CART_OBELIX: l->error = "Cannot read cartridge or selected PC files."; break;
         case CART_WRONG_GAME: l->error = "Different game. Choose Asterix & Obelix."; break;
         case CART_UNSUPPORTED: l->error = "Use the original European Asterix & Obelix ROM."; break;
         case CART_BAD_ZIP: l->error = "Use an intact ZIP with one game and no encryption."; break;
@@ -237,7 +235,7 @@ static void remember(Launcher *l, bool persist) {
         Preferences last;
         prefs_load(&last, false);
         SDL_strlcpy(l->prefs->path, last.path, sizeof last.path);
-        SDL_strlcpy(l->prefs->pc, last.pc, sizeof last.pc);
+        l->prefs->pc[0] = 0;
     }
     if (persist) prefs_save(l->prefs);
 }
@@ -254,21 +252,87 @@ static void SDLCALL file_picked(void *unused, const char *const *files, int filt
     if (!SDL_PushEvent(&e)) SDL_free(e.user.data1);
 }
 
-static void browse(Launcher *l, bool support) {
+#ifdef SDL_PLATFORM_ANDROID
+/* The permission on content: URIs can expire after the picker closes.
+ * Stream to private storage, then validate on the main thread and replace
+ * the previous copy only once the new one has opened successfully. */
+static int SDLCALL import_document(void *uri) {
+    char *temp = NULL;
+    const char *root = SDL_GetAndroidInternalStoragePath();
+    if (root) SDL_asprintf(&temp, "%s/selection.part", root);
+    SDL_IOStream *src = SDL_IOFromFile(uri, "rb");
+    SDL_IOStream *dst = src && temp ? SDL_IOFromFile(temp, "wb") : NULL;
+    SDL_free(uri);
+    bool ok = false;
+    if (dst) {
+        u8 buf[32768];
+        size_t count = 0;
+        for (;;) {
+            size_t n = SDL_ReadIO(src, buf, sizeof buf);
+            if (!n) {
+                ok = count && SDL_GetIOStatus(src) == SDL_IO_STATUS_EOF;
+                break;
+            }
+            count += n;
+            if (count > 1024u * 1024u * 1024u || SDL_WriteIO(dst, buf, n) != n) break;
+        }
+        if (!SDL_CloseIO(dst)) ok = false;
+    }
+    if (src) SDL_CloseIO(src);
+    SDL_Event e = {0};
+    e.type = picked;
+    e.user.code = ok ? 2 : -1;
+    e.user.data1 = ok ? temp : NULL;
+    if (!SDL_PushEvent(&e) || !ok) {
+        if (temp) SDL_RemovePath(temp);
+        SDL_free(temp);
+    }
+    return 0;
+}
+#endif
+static void browse(Launcher *l) {
+#ifndef SDL_PLATFORM_ANDROID
     static const SDL_DialogFileFilter filters[] = {{"Game files", "iso;zip;epf;cab;sfc;smc;rom"},
                                                    {"All files", "*"}};
+#endif
     if (l->pending) return;
-    l->support = support;
     l->pending = true;
+#ifdef SDL_PLATFORM_ANDROID
+    /* Many document providers return application/octet-stream for ROMs. */
+    SDL_ShowOpenFileDialog(file_picked, NULL, l->window, NULL, 0, NULL, false);
+#else
     SDL_ShowOpenFileDialog(file_picked, NULL, l->window, filters, 2, NULL, false);
+#endif
 }
 
+static bool net_field(const Launcher *l) {
+    return l->prefs->network && ready(l) && !l->paused;
+}
+static char *field(Launcher *l) {
+    return net_field(l) ? l->prefs->address : l->path;
+}
+static bool valid_ip(const char *text) {
+    int groups = 0, digits = 0, num = 0;
+    for (; *text; text++) {
+        if (*text == '.' && digits) {
+            groups++;
+            digits = num = 0;
+            continue;
+        }
+        if (*text < '0' || *text > '9' || ++digits > 3) return false;
+        num = num * 10 + *text - '0';
+        if (num > 255) return false;
+    }
+    return groups == 3 && digits && num != 255;
+}
 static void paste(Launcher *l) {
     char *text = SDL_GetClipboardText();
     if (text && *text) {
         text[strcspn(text, "\r\n")] = 0;
         size_t n = strlen(text);
-        if (n >= 2 && (*text == '"' || *text == '\'') && *text == text[n - 1]) {
+        if (net_field(l)) {
+            if (valid_ip(text)) SDL_strlcpy(l->prefs->address, text, sizeof l->prefs->address);
+        } else if (n >= 2 && (*text == '"' || *text == '\'') && *text == text[n - 1]) {
             text[n - 1] = 0;
             choose(l, text + 1);
         } else
@@ -278,7 +342,7 @@ static void paste(Launcher *l) {
 }
 
 static void edit(Launcher *l, SDL_Keycode key, const char *text) {
-    char *s = l->path;
+    char *s = field(l);
     int n = (int)strlen(s);
     if (l->selectAll && (text || key == SDLK_BACKSPACE || key == SDLK_DELETE)) l->cursor = n = *s = 0;
     l->selectAll = false;
@@ -287,7 +351,8 @@ static void edit(Launcher *l, SDL_Keycode key, const char *text) {
     if (*right) SDL_StepUTF8(&right, NULL);
     if (text) {
         int added = (int)strlen(text);
-        if (added + n >= (int)sizeof l->path) return;
+        if (added + n >= (int)(net_field(l) ? sizeof l->prefs->address : sizeof l->path)) return;
+        if (net_field(l) && strspn(text, ".0123456789") != (size_t)added) return;
         memmove(s + l->cursor + added, s + l->cursor, n - l->cursor + 1);
         memcpy(s + l->cursor, text, added);
         l->cursor += added;
@@ -312,7 +377,7 @@ static void button(int x, int y, int w, int h, const char *text, bool hot, bool 
     u32 fg = disabled ? 0x8293af : gold ? NAVY : WHITE;
     panel(x, y, w, h, 9, gold && !disabled ? 0xda8c26 : hot ? GOLD : OUTLINE);
     panel(x + 1, y + 1, w - 2, h - (gold ? 4 : 2), 8, bg);
-    centered(BODY, x + w / 2 + (gold ? 10 : 0), y + h / 2 - (gold ? 1 : 0), fg, text);
+    centered(BOLD, x + w / 2 + (gold ? 10 : 0), y + h / 2 - (gold ? 1 : 0), fg, text);
     if (gold)
         for (int i = -7; i <= 7; i++)
             rect(x + (w - text_width(BODY, text)) / 2 - 14, y + h / 2 - 1 + i, 12 - SDL_abs(i) * 3 / 2, 1,
@@ -324,17 +389,20 @@ static bool highlight(const Launcher *l, int id) {
 }
 
 static void path_field(Launcher *l) {
-    label(SMALL, 48, 461, MUTED, "FILE PATH");
+    label(SMALL, 48, 461, MUTED,
+          net_field(l) ? (l->prefs->network == 1 ? "YOUR LOCAL IPV4 ADDRESS   /   TRUSTED NETWORK ONLY"
+                                                 : "HOST IPV4 ADDRESS   /   TRUSTED NETWORK ONLY")
+                       : "FILE PATH");
     panel(48, 480, 778, 48, 8, l->editing || highlight(l, PATH_FIELD) ? GOLD : OUTLINE);
     panel(49, 481, 776, 46, 7, NAVY);
-    const char *s = l->path;
+    char *s = field(l);
     int width = text_width(BODY, s);
     int caret = width;
     if (l->editing) {
-        char c = l->path[l->cursor];
-        l->path[l->cursor] = 0;
+        char c = s[l->cursor];
+        s[l->cursor] = 0;
         caret = text_width(BODY, s);
-        l->path[l->cursor] = c;
+        s[l->cursor] = c;
     }
     int start = 65 - SDL_max(0, caret - 742);
     SDL_Renderer *ren = SDL_GetRenderer(l->window);
@@ -342,7 +410,8 @@ static void path_field(Launcher *l) {
     SDL_SetRenderClipRect(ren, &clip);
     if (l->selectAll) rect(start, 490, width, 28, OUTLINE);
     if (!*s && !l->editing)
-        label(BODY, 65, 504, 0x8293af, "Type or paste a file or folder path");
+        label(BODY, 65, 504, 0x8293af,
+              net_field(l) ? "Enter address, e.g. 192.168.1.15" : "Type or paste a file or folder path");
     else
         label(BODY, start, 504, WHITE, s);
     if (l->editing && !l->selectAll && SDL_GetTicks() % 1000 < 600) rect(start + caret, 492, 2, 24, GOLD);
@@ -357,25 +426,29 @@ static void game_page(Launcher *l) {
     panel(50, 282, 900, 142, 12, l->dragging ? HOVER : CARD);
     media_icon(84, 310);
     char companion[128];
+#ifdef SDL_PLATFORM_ANDROID
+    const char *title = "Choose your game file";
+#else
     const char *title = "Drop your game file here";
+#endif
     const char *info = "PC disc (.iso), SNES ROM (.sfc, .smc) or ZIP archive";
     if (l->dragging)
         title = "Release to check this game";
-    else if (l->editing) {
+    else if (l->editing && !net_field(l)) {
         title = "Enter the game path below";
         info = "Press Enter to check the file.";
     } else if (l->kind == INVALID) {
         title = "Could not load this file";
         info = l->error;
-    } else if (l->kind == NEED_PC) {
-        title = "SNES cartridge detected";
-        info = l->error;
+
     } else if (l->kind == SNES) {
         title = "Asterix & Obelix  /  SNES";
         const char *pc = l->prefs->pc + strlen(l->prefs->pc);
         while (pc > l->prefs->pc && pc[-1] != '/' && pc[-1] != '\\')
             pc--;
-        if (!*pc || text_width(SMALL, pc) > 235)
+        if (!*pc)
+            info = "ROM only  /  Cartridge graphics and audio";
+        else if (text_width(SMALL, pc) > 235)
             info = "Using PC support files";
         else {
             snprintf(companion, sizeof companion, "PC support from %s", pc);
@@ -383,15 +456,18 @@ static void game_page(Launcher *l) {
         }
     } else if (l->kind == PC) {
         title = "Asterix & Obelix  /  PC";
-        info = "Drop another file here to change games";
+        info = "Select Change file to use another copy";
     }
+    if (net_field(l))
+        info = "Use matching game data. Esc leaves the session.";
+    else if (ready(l) && l->prefs->practice.coop)
+        info = "P2 uses a gamepad or IJKL + U / O / P";
     label(HEADING, 230, 336, WHITE, title);
     label(text_width(BODY, info) > 505 ? SMALL : BODY, 230, 374, l->kind == INVALID ? RED : MUTED, info);
     button(754, 329, 168, 48,
-           l->pending           ? "Opening..."
-           : l->kind == NEED_PC ? "Add PC files"
-           : ready(l)           ? "Change file"
-                                : "Browse files",
+           l->pending ? "Opening..."
+           : ready(l) ? "Change file"
+                      : "Browse files",
            active, false, false);
     path_field(l);
 }
@@ -429,6 +505,15 @@ static void settings_page(Launcher *l) {
 }
 
 static const char *button_name(int code) {
+    if (pad_nintendo()) {
+        switch (code) {
+        case SDL_GAMEPAD_BUTTON_SOUTH: return "South / B";
+        case SDL_GAMEPAD_BUTTON_EAST: return "East / A";
+        case SDL_GAMEPAD_BUTTON_WEST: return "West / Y";
+        case SDL_GAMEPAD_BUTTON_NORTH: return "North / X";
+        case SDL_GAMEPAD_BUTTON_START: return "Plus";
+        }
+    }
     switch (code) {
     case SDL_GAMEPAD_BUTTON_DPAD_LEFT: return "D-pad left";
     case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: return "D-pad right";
@@ -453,7 +538,7 @@ static void controls_page(Launcher *l) {
                                         "Jump", "Punch", "Rewind", "Pause menu"};
     label(SMALL, 62, 272, GOLD, "ACTION");
     label(SMALL, 324, 272, GOLD, "KEYBOARD");
-    label(SMALL, 646, 272, GOLD, "GAMEPAD  /  XBOX");
+    label(SMALL, 646, 272, GOLD, pad_nintendo() ? "GAMEPAD  /  SWITCH" : "GAMEPAD  /  XBOX");
     for (int i = 0; i < ACTIONS; i++) {
         int y = 299 + i * 25;
         if (!(i % 2)) panel(48, y - 12, 904, 25, 5, CARD);
@@ -578,7 +663,7 @@ static void draw(Launcher *l) {
     for (int i = 0; i < PAGES; i++) {
         int x = 48 + 122 * i;
         bool selected = l->page == i;
-        centered(BODY, x + 54, 220,
+        centered(HEADING, x + 54, 220,
                  selected                     ? GOLD
                  : highlight(l, TAB_GAME + i) ? WHITE
                                               : MUTED,
@@ -607,9 +692,15 @@ static void draw(Launcher *l) {
     centered(SMALL, 71, 600, WHITE, "Esc");
     label(SMALL, 105, 600, active ? WHITE : MUTED, l->paused ? "Resume" : "Quit");
     if (l->page == GAME && ready(l) && !l->paused) {
-        if (l->kind == SNES)
-            button(232, 581, 208, 38, "Change PC files", highlight(l, SUPPORT), false, false);
-        if (l->slot)
+        button(220, 575, 222, 50,
+               l->prefs->network == 1    ? "2P  /  Host"
+               : l->prefs->network == 2  ? "2P  /  Join"
+               : l->prefs->practice.coop ? "2P  /  Local co-op"
+                                         : "1P  /  Solo",
+               highlight(l, PLAYERS), false, false);
+        if (net_field(l)) {
+            label(SMALL, 480, 600, MUTED, l->prefs->network == 1 ? "P1  /  Obelix" : "P2  /  Asterix");
+        } else if (l->slot)
             button(470, 575, 240, 50, "Continue last save", highlight(l, CONTINUE_GAME), false, false);
         else {
             panel(536, 595, 10, 10, 5, GREEN);
@@ -627,8 +718,10 @@ static void draw(Launcher *l) {
 
 static int hit(Launcher *l, int x, int y) {
     if (x < 48 || x >= 952) return NONE;
-    if (l->page == GAME && l->kind == SNES && x >= 232 && x < 440 && y >= 581 && y < 619) return SUPPORT;
-    if (!l->paused && l->page == GAME && l->slot && x >= 470 && x < 710 && y >= 575 && y < 625)
+    if (l->page == GAME && ready(l) && !l->paused && x >= 220 && x < 442 && y >= 575 && y < 625)
+        return PLAYERS;
+    if (!l->paused && !net_field(l) && l->page == GAME && l->slot && x >= 470 && x < 710 && y >= 575 &&
+        y < 625)
         return CONTINUE_GAME;
     if (y >= 575 && y < 625) return x >= 733 ? LAUNCH : x < 180 ? EXIT_BUTTON : NONE;
     if (y >= 192 && y < 250 && (x - 48) / 122 < PAGES) return TAB_GAME + (x - 48) / 122;
@@ -658,7 +751,12 @@ static int hit(Launcher *l, int x, int y) {
 }
 
 static void switch_tab(Launcher *l, int page) {
-    if (l->editing) check_path(l);
+    if (l->editing) {
+        if (net_field(l))
+            stop_edit(l);
+        else
+            check_path(l);
+    }
     l->confirm = 0;
     l->page = (page + PAGES) % PAGES;
     l->focus = l->page == SETTINGS ? OPTION : ready(l) ? LAUNCH : BROWSE;
@@ -679,7 +777,7 @@ static void change(Launcher *l, int index, int delta) {
 
 enum { STAY, PLAY_GAME, CLOSE };
 static int activate(Launcher *l, int id, int x) {
-    if (id == CONTINUE_GAME && l->slot && ready(l) && !l->paused) {
+    if (id == CONTINUE_GAME && !net_field(l) && l->slot && ready(l) && !l->paused) {
         l->prefs->continueSlot = l->slot;
         return PLAY_GAME;
     }
@@ -707,7 +805,7 @@ static int activate(Launcher *l, int id, int x) {
         }
         if (id == SAVE_RUN) {
             bool ok = save_write(s->world, l->slot, l->prefs->value[BEHAVIOR]);
-            *slot = save_info(s->world->assets->rom != NULL, l->slot);
+            *slot = save_info(save_source(s->world->assets), l->slot);
             l->notice = ok ? "Game saved." : "Could not write save.";
         }
         if (id == LOAD_RUN) {
@@ -725,21 +823,41 @@ static int activate(Launcher *l, int id, int x) {
         if (!l->editing) {
             SDL_StartTextInput(l->window);
             l->editing = l->selectAll = true;
-            l->cursor = (int)strlen(l->path);
-            l->kind = EMPTY;
+            l->cursor = (int)strlen(field(l));
+            if (!net_field(l)) l->kind = EMPTY;
         }
         l->focus = PATH_FIELD;
         return STAY;
     }
-    if (l->editing) check_path(l);
+    if (l->editing) {
+        if (net_field(l))
+            stop_edit(l);
+        else
+            check_path(l);
+    }
     if (id == EXIT_BUTTON) return l->paused ? PLAY_GAME : CLOSE;
+    if (id == LAUNCH && net_field(l) && !valid_ip(l->prefs->address)) {
+        switch_tab(l, GAME);
+        return activate(l, PATH_FIELD, -1);
+    }
     if (id == LAUNCH) {
         if (ready(l)) return PLAY_GAME;
         switch_tab(l, GAME);
         return STAY;
     }
     if (id >= TAB_GAME && id <= TAB_DEBUG) switch_tab(l, id - TAB_GAME);
-    if (id == BROWSE || id == SUPPORT) browse(l, id == SUPPORT || l->kind == NEED_PC);
+    if (id == BROWSE) browse(l);
+    if (id == PLAYERS) {
+        Preferences *p = l->prefs;
+        if (p->practice.coop) {
+            p->network = 1;
+            p->practice.coop = false;
+        } else if (p->network)
+            p->network = (p->network + 1) % 3;
+        else
+            p->practice.coop = true;
+        l->focus = PLAYERS;
+    }
     if (id == PASTE) paste(l);
     if (id == RESET_KEYS) bindings_default(l->prefs);
     if (id >= BIND && id < GROUP) l->capture = l->focus = id;
@@ -749,6 +867,7 @@ static int activate(Launcher *l, int id, int x) {
             switch_tab(l, GAME);
             return STAY;
         }
+        l->prefs->network = 0;
         l->prefs->practice.jump = practice_levels[groupStart[l->group] + id - STAGE];
         return PLAY_GAME;
     }
@@ -776,7 +895,7 @@ static int handle_key(Launcher *l, SDL_Keycode key, SDL_Keymod mod) {
             return STAY;
         }
         if (key == SDLK_O) {
-            browse(l, false);
+            browse(l);
             return STAY;
         }
         if (key == SDLK_L || (l->editing && key == SDLK_A)) {
@@ -786,7 +905,9 @@ static int handle_key(Launcher *l, SDL_Keycode key, SDL_Keymod mod) {
     }
     bool enter = key == SDLK_RETURN || key == SDLK_KP_ENTER;
     if (l->editing) {
-        if (enter)
+        if (net_field(l) && (enter || key == SDLK_ESCAPE))
+            stop_edit(l);
+        else if (enter)
             check_path(l);
         else if (key == SDLK_ESCAPE)
             choose(l, l->prefs->path);
@@ -870,10 +991,10 @@ static int handle_key(Launcher *l, SDL_Keycode key, SDL_Keymod mod) {
             row = (row + dir + N_SETTINGS + 1) % (N_SETTINGS + 1);
             l->focus = row == N_SETTINGS ? LAUNCH : OPTION + row;
         } else if (l->page == GAME) {
-            int entries[] = {BROWSE, PATH_FIELD, PASTE, LAUNCH, CONTINUE_GAME, SUPPORT};
+            int entries[] = {BROWSE, PATH_FIELD, PASTE, LAUNCH, CONTINUE_GAME, PLAYERS};
             int n = ready(l) ? 4 : 3;
-            if (l->slot) entries[n++] = CONTINUE_GAME;
-            if (l->kind == SNES) entries[n++] = SUPPORT;
+            if (l->slot && !net_field(l)) entries[n++] = CONTINUE_GAME;
+            if (ready(l)) entries[n++] = PLAYERS;
             int row = 0;
             while (row < n && entries[row] != l->focus)
                 row++;
@@ -887,13 +1008,39 @@ static int handle_key(Launcher *l, SDL_Keycode key, SDL_Keymod mod) {
 static int event(Launcher *l, SDL_Renderer *renderer, SDL_Event *e) {
     if (e->type == SDL_EVENT_QUIT) return CLOSE;
     if (e->type == picked) {
+#ifdef SDL_PLATFORM_ANDROID
+        if (e->user.code == 1 && e->user.data1 && SDL_strncmp(e->user.data1, "content://", 10) == 0) {
+            SDL_Thread *thread = SDL_CreateThread(import_document, "game import", e->user.data1);
+            if (thread) {
+                SDL_DetachThread(thread);
+                return STAY;
+            }
+            SDL_free(e->user.data1);
+            e->user.data1 = NULL;
+            e->user.code = -1;
+        }
+        if (e->user.code == 2) {
+            l->pending = false;
+            choose(l, e->user.data1);
+            char dest[4096];
+            SDL_snprintf(dest, sizeof dest, "%s/%s", SDL_GetAndroidInternalStoragePath(),
+                         l->kind == SNES ? "cartridge.dat" : "pc-game.dat");
+            if (ready(l) && SDL_RenamePath(e->user.data1, dest)) {
+                prefs_path(l->path, dest);
+            } else {
+                SDL_RemovePath(e->user.data1);
+                if (ready(l)) {
+                    l->kind = INVALID;
+                    l->error = "Could not store imported game.";
+                }
+            }
+            SDL_free(e->user.data1);
+            return STAY;
+        }
+#endif
         l->pending = false;
         if (e->user.code && !l->paused) {
-            if (l->support && e->user.data1) {
-                prefs_path(l->prefs->pc, e->user.data1);
-                check_path(l);
-            } else
-                choose(l, e->user.data1);
+            choose(l, e->user.data1);
         }
         SDL_free(e->user.data1);
         return STAY;
@@ -926,11 +1073,7 @@ static int event(Launcher *l, SDL_Renderer *renderer, SDL_Event *e) {
         if (e->type == SDL_EVENT_DROP_COMPLETE) l->dragging = false;
         if (e->type == SDL_EVENT_DROP_FILE) {
             l->dragging = false;
-            if (l->kind == NEED_PC && e->drop.data) {
-                prefs_path(l->prefs->pc, e->drop.data);
-                check_path(l);
-            } else
-                choose(l, e->drop.data);
+            choose(l, e->drop.data);
         }
         if (e->type == SDL_EVENT_TEXT_INPUT && l->editing) edit(l, 0, e->text.text);
     }
@@ -942,6 +1085,7 @@ static int event(Launcher *l, SDL_Renderer *renderer, SDL_Event *e) {
         if (!motion && e->button.button == SDL_BUTTON_LEFT) return activate(l, l->hot, x);
     }
     SDL_Keycode key = frontend_key(e, l->paused);
+    if (key == SDLK_AC_BACK) key = SDLK_ESCAPE;
     /* Rebinding pause to a menu control must leave navigation and confirmation usable. */
     if (l->paused && pause_event(l->prefs, e) && key != SDLK_ESCAPE && key != SDLK_RETURN &&
         key != SDLK_KP_ENTER && key != SDLK_SPACE && key != SDLK_TAB && key != SDLK_LEFT &&
@@ -964,6 +1108,8 @@ bool launcher(Preferences *prefs, int frames, const char *shot, SDL_Renderer *re
                  AO_TITLE, 1000, 640, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &l.window, &r)) {
         logw("Launcher: %s", SDL_GetError());
         return false;
+    } else {
+        window_icon(l.window);
     }
     SDL_SetRenderLogicalPresentation(r, 1000, 640, SDL_LOGICAL_PRESENTATION_LETTERBOX);
     int action = STAY;
@@ -974,7 +1120,7 @@ bool launcher(Preferences *prefs, int frames, const char *shot, SDL_Renderer *re
     if (!session)
         choose(&l, prefs->path);
     else {
-        bool cart = session->world && session->world->assets->rom;
+        SaveSource cart = session->world ? save_source(session->world->assets) : SAVE_PC;
         for (int i = 0; i < SAVE_SLOTS; i++)
             l.slots[i] = save_info(cart, i + 1);
         l.slot = SDL_max(1, save_latest(cart));

@@ -5,7 +5,7 @@
 #include "sprite.h"
 
 /*
- * Entity data path (all tables read from OBELIXW.EXE at load time):
+ * PC entity data path. Standalone cartridges use the rules in romrules.c.
  *
  *   SEN record type --> type table 0x437f38 (40 B/type): handler, anim id,
  *                       hit/collide handlers, hitbox w/h, hp, score, flags
@@ -15,7 +15,8 @@
  *                       there use the .SPD variant on levels flagged in
  *                       0x43592a+13
  *
- * See entsim.c for entity behavior.
+ * Milestone: draw every entity at its SEN spawn with its first animation
+ * frame. No behaviour yet.
  */
 
 #define ENT_MAX_TYPES 200
@@ -33,6 +34,7 @@ typedef struct {
 
 typedef struct {
     bool loaded;
+    bool cartridge;
     EntityType types[ENT_MAX_TYPES];
     int numTypes;
     u16 *animScripts[ENT_MAX_ANIMS]; /* malloc'd copies, terminated by 0xFFFF/0xFFFE */
@@ -57,6 +59,7 @@ typedef struct {
     char playerFiles[64][16]; /* list at 0x432f4c, first letter replaced by O/A */
     int numPlayerFiles;
     u8 pathScript34[1024]; /* 0x43b6c8: path for types 34/62 (FUN_0041884e) */
+    u8 beePath[260];     /* duration, 86 half-pixel steps, terminator */
     i32 boatTileFrame[32];   /* 0x43ba28: boat frame by water tile shape (-1: by vy) */
     i32 boatVyFrame[7][2];   /* 0x43b9f0: {vy threshold, frame} */
     i32 boatStops[2][8][2];  /* 0x43b970 CROSSING, 0x43b9b0 LAKE: landing spots (x/8, y/8) */

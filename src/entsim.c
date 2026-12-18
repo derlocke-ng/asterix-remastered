@@ -185,11 +185,24 @@ static void spawn_listed(EntitySim *s, const EntityTables *t, const Level *lv, i
     int list = lv->exeIndex == 3 ? 0 : lv->exeIndex == 0x13 ? 2 : -1;
     if (list < 0) return;
     u32 p = (u32)exe_i32(t, 0x434f14u + (u32)list * 4);
+    if (!p && !t->cartridge) return;
     u8 *flag = listed_flags(s, list);
     for (int k = 0; k < 32; k++) {
-        if (k > 0 && exe_u16(t, p + (u32)k * 4) == 0xffff) break;
+        i16 x, y;
+        if (t->cartridge) {
+            /* The fire pits are scenery, outside the two spawn lists. */
+            static const int pits[][14] = {
+                {90, 114, 128, 250, 274, 376, 386, 506, 530, 546, 666, 760, 786, 808},
+                {28, 60, 92, 156, 188, 188, 248, 444, 540, 860, 924, 956, 1020, 1052}};
+            if (k >= 14) break;
+            x = pits[list == 2][k] * 8;
+            y = list == 2 ? 240 : 192;
+        } else {
+            if (k > 0 && exe_u16(t, p + (u32)k * 4) == 0xffff) break;
+            x = (i16)(exe_u16(t, p + (u32)k * 4) << 3);
+            y = (i16)(exe_u16(t, p + (u32)k * 4 + 2) << 3);
+        }
         if (flag[k]) continue;
-        i16 x = (i16)(exe_u16(t, p + (u32)k * 4) << 3), y = (i16)(exe_u16(t, p + (u32)k * 4 + 2) << 3);
         if (x < (i16)x0 || x > (i16)x1 || y < (i16)y0 || y > (i16)y1) continue;
         Entity *e = spawn_dynamic(s, t, 0xc5, x, y);
         if (!e) continue;
@@ -854,6 +867,11 @@ static bool hit_allowed(const Entity *e, const Player *pl) {
 static bool attack_entity(EntitySim *s, Player *pl, bool charged) {
     EntityTables *t = (EntityTables *)s->t;
     int px = pl->x >> 16, py = pl->y >> 16;
+    /* PAL running jump punches connect further out for Obelix. Sweep
+     * the forward interval before choosing between adjacent targets so a
+     * crate behind the player cannot mask the next one. */
+    bool palAir = pl->snes && !charged && (pl->state == PS_JUMP || pl->state == PS_FALL);
+    int reach = charged ? 52 : palAir ? (pl->character ? 26 : 50) : 40;
     Entity *best = NULL;
     u32 bestDx = 0xffffffffu;
     for (int i = 0; i < ENT_SLOTS; i++) {
@@ -863,6 +881,11 @@ static bool attack_entity(EntitySim *s, Player *pl, bool charged) {
         if (e->type == 0x3f || e->type == 0x29) top += 0x10;
         if (top <= py && py <= top + 0x30) {
             int dx = e->x - px;
+            if (palAir) {
+                int forward = pl->facingLeft ? -dx : dx;
+                int behind = pl->character ? 1 : 0;
+                if (forward < -behind || forward > reach + e->hitW / 2) continue;
+            }
             u32 adx = (u32)(dx < 0 ? -dx : dx);
             if (adx <= bestDx) {
                 bestDx = adx;
@@ -871,7 +894,6 @@ static bool attack_entity(EntitySim *s, Player *pl, bool charged) {
         }
     }
     if (!best) return false;
-    int reach = charged ? 0x34 : 0x28;
     int l, r;
     if (pl->facingLeft) {
         l = px - reach;
@@ -1947,7 +1969,15 @@ static void seesaw(EntitySim *s, const EntityTables *t, Entity *ss, Player *pl) 
             if (y == ss->y) continue;
             int o = seesaw_box(ss, x, y);
             if (o < 0) continue;
-            u8 h = exe_u8(t, prof + (u32)o);
+            /* The three seesaw poses have a 60-pixel deck. The outer
+             * five pixels are decoration. Each tilt rises 5 px per 16. */
+            u8 h;
+            if (t->exeData) h = exe_u8(t, prof + (u32)o);
+            else {
+                if (o < 5 || o > 64) continue;
+                int along = ss->animIndex == 2 ? 64 - o : o - 5;
+                h = ss->animIndex == 1 ? 12 : 21 - (along * 5 + 1) / 16;
+            }
             if (h == 0xff) continue;
             int ny = ss->y - ss->hitH + h;
             if (id >= 0) {
@@ -3283,7 +3313,7 @@ static Entity *ent_handler(EntitySim *s, EntityTables *t, const Level *lv, Entit
     case 46: /* ent_update_46: bee: a looping path, turning at its bounds */
         if (!e->mirror && e->x < e->left) e->mirror = true;
         else if (e->mirror && e->x > e->right) e->mirror = false;
-        if (t->exeData) path_move(e, t->exeData + (0x43bbb0u - t->exeDataVA));
+        path_move(e, t->beePath);
         break;
     case 60: { /* ent_update_60: centurion: patrols, strikes at 30-40 px, flinches when hit */
         int cls;

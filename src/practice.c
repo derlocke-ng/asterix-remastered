@@ -36,7 +36,13 @@ bool practice_start(World *w, int level, int difficulty, int hero) {
 }
 
 bool practice_step(World *w, const Practice *s, u16 input, int *time) {
+    if(s->coop && !w->coop)world_join(w);
     w->player.snes = w->ast.snes = s->snes;
+    if(w->coop){
+        w->partnerInput=s->partnerInput;
+        if(world_dual(w))world_partner(w)->snes=s->partnerSnes;
+        else input|=s->partnerInput;
+    }
     w->player.immortal = w->ast.immortal = s->enabled[NO_DAMAGE];
     if (s->enabled[EXTRA_LIVES]) {
         if (w->player.lives < 3) w->player.lives = 3;

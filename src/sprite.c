@@ -31,6 +31,7 @@ void spr_free(SprBank *b) {
 }
 
 int spr_validate(const SprBank *b, char *why, size_t whyLen) {
+    if (b->indexed) return 0;
     int bad = 0;
     if (why && whyLen) why[0] = 0;
     for (int f = 0; f < b->numFrames; f++) {
@@ -65,6 +66,19 @@ void spr_draw(Framebuffer *fb, const SprBank *b, int f, int x, int y, bool hflip
     int x0 = x - (fr->w >> 1);
     int y0 = y - fr->h;
     size_t pos = fr->offset;
+    if (b->indexed) {
+        if(pos+(size_t)fr->w*fr->h>b->size)return;
+        for(int row=0;row<fr->h;row++){
+            int dy=y0+(vflip?fr->h-1-row:row);
+            if((unsigned)dy>=(unsigned)fb->h)continue;
+            for(int col=0;col<fr->w;col++){
+                int dx=x0+(hflip?fr->w-1-col:col);
+                u8 c=b->data[pos+(size_t)row*fr->w+col];
+                if(c && (unsigned)dx<(unsigned)fb->w)fb->px[dy*fb->w+dx]=c;
+            }
+        }
+        return;
+    }
     for (int row = 0; row < fr->h; row++) {
         int dy = y0 + (vflip ? fr->h - 1 - row : row);
         int col = 0;

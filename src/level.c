@@ -76,6 +76,10 @@ static bool palette_from_exe(BasePalette *bp, const u8 *exe, size_t size) {
 
 bool base_palette_load(BasePalette *bp, const Assets *a) {
     memset(bp, 0, sizeof *bp);
+    if (rom_only(a)) {
+        cartridge_palette(bp, a->rom);
+        return true;
+    }
     size_t sz;
     u8 *d;
 
@@ -439,6 +443,12 @@ bool level_load(Level *lv, const Assets *a, const char *name, const BasePalette 
      * need companion resources. Do not fetch PC versions of ROM layers. */
     bool board = lv->exeIndex == LVL_GAMES || lv->exeIndex < 0;
     bool bonus = lv->exeIndex >= 29;
+    if (rom_only(a)) {
+        if (!cartridge_standalone_level(lv, a->rom)) {
+            level_free(lv);
+            return false;
+        }
+    } else {
     lv->col = read_blob(a, name, "COL");
     lv->hda = read_blob(a, name, "HDA");
     lv->hdf = read_blob(a, name, "HDF");
@@ -464,6 +474,7 @@ bool level_load(Level *lv, const Assets *a, const char *name, const BasePalette 
             level_free(lv);
             return false;
         }
+    }
     }
     snprintf(lv->tileSet, sizeof lv->tileSet, "%s", usedParent && parent ? parent : name);
 
@@ -494,7 +505,7 @@ bool level_load(Level *lv, const Assets *a, const char *name, const BasePalette 
     lv->widthPx = lv->widthBlocks * BLOCK_PX;
     lv->heightPx = lv->heightBlocks * BLOCK_PX;
 
-    lv->pat = read_blob(a, lv->tileSet, "PAT");
+    if (!rom_only(a)) lv->pat = read_blob(a, lv->tileSet, "PAT");
     lv->atoms4 = decode_atoms_4bpp(lv->car.data, lv->car.size, &lv->numAtoms4);
     parse_pats(lv);
     if (lv->fcl.size) lv->atoms2 = decode_atoms_2bpp(lv->fcl.data, lv->fcl.size, &lv->numAtoms2);
@@ -512,6 +523,32 @@ bool level_load(Level *lv, const Assets *a, const char *name, const BasePalette 
     if (lv->exeIndex == LVL_TOWER || lv->exeIndex == LVL_COFFR) lv->bg.forceBlend = 1;
     if (lv->exeIndex == 1 || lv->exeIndex == 0x10 || lv->exeIndex == 0xc) lv->bg.forceBlend = 0;
     build_col_map(lv);
+    if (rom_only(a) && lv->exeIndex == 0) {
+        /* Align the final hut with the 28-pixel-wide player. The upper
+         * wall was one tile early and both eaves were hollow, blocking
+         * the route to the tenth star. */
+        for (int y = 3; y <= 7; y++) {
+            level_col_set(lv, 220, y, 0);
+            for (int x = 221; x <= 223; x++) level_col_set(lv, x, y, 2);
+        }
+        for (int x = 222; x <= 224; x++) {
+            level_col_set(lv, x, 8, 2);
+            if (x != 222) level_col_set(lv, x, 9, 2);
+        }
+    }
+    if (rom_only(a) && lv->exeIndex == 14) {
+        /* Nile arches have a flat collision tile beneath each sloped
+         * end. Leave the ramp exposed and mark the deck as a landing
+         * surface for falling blocks. The first span tile is passable
+         * from below, like the other one-way platforms. */
+        for (int x = 0; x < lv->widthTiles; x++) {
+            if (level_col(lv, x, 9) != 10) continue;
+            int tile = level_map_entry(lv, x, 9) & 0x3fff;
+            if (tile == 0xbe0) level_col_set(lv, x, 9, 0);
+            if (tile == 0xbe8 && x && (level_map_entry(lv, x - 1, 9) & 0x3fff) == 0xbe8)
+                level_col_set(lv, x, 9, 0xea);
+        }
+    }
     return true;
 }
 

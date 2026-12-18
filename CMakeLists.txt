@@ -32,8 +32,13 @@ else()
     cmake_policy(SET CMP0135 NEW)
   endif()
   include(FetchContent)
-  set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-  set(SDL_STATIC ON CACHE BOOL "" FORCE)
+  if(ANDROID)
+    set(SDL_SHARED ON CACHE BOOL "" FORCE)
+    set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+  else()
+    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+  endif()
   set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
   set(SDL_TESTS OFF CACHE BOOL "" FORCE)
   set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -57,6 +62,11 @@ add_library(aocore STATIC
   src/assets.c
   src/disc.c
   src/cartridge.c
+  src/romsprites.c
+  src/romrules.c
+  src/romintro.c
+  src/pcintro.c
+  src/romui.c
   src/lbm.c
   src/level.c
   src/render.c
@@ -78,9 +88,20 @@ add_library(aocore STATIC
 target_include_directories(aocore PUBLIC src)
 target_link_libraries(aocore PRIVATE ZLIB::ZLIB)
 
-add_library(aofront STATIC src/frontend.c src/save.c src/launcher.c src/art.c src/audio.c src/music.c)
+add_library(aofront STATIC src/frontend.c src/peer.c src/touch.c src/save.c src/launcher.c src/art.c src/audio.c src/music.c src/romaudio.c
+  third_party/opal/opal.c)
+target_include_directories(aofront PRIVATE third_party)
 target_link_libraries(aofront PUBLIC aocore asterix_sdl PRIVATE ZLIB::ZLIB)
-add_executable(asterix WIN32 src/main.c)
+if(WIN32)
+  target_link_libraries(aofront PRIVATE ws2_32)
+endif()
+if(ANDROID)
+  add_library(asterix SHARED src/main.c)
+  set_target_properties(asterix PROPERTIES OUTPUT_NAME main)
+  target_link_libraries(asterix PRIVATE m)
+else()
+  add_executable(asterix WIN32 src/main.c)
+endif()
 target_link_libraries(asterix PRIVATE aofront)
 
 foreach(t aocore aofront asterix)
@@ -102,11 +123,39 @@ if(BUILD_TESTING)
   add_test(NAME ui COMMAND ui_test)
   set_tests_properties(ui PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;AO_TEST_PREFS=${CMAKE_CURRENT_BINARY_DIR}/test-ui")
   set(ASTERIX_TEST_DATA "" CACHE FILEPATH "User-supplied PC game for campaign tests")
-  if(EXISTS "${ASTERIX_TEST_DATA}")
+  add_executable(save_test tests/save.c)
+  target_link_libraries(save_test PRIVATE aofront)
+  set(ASTERIX_TEST_ROM "" CACHE FILEPATH "Optional European SNES cartridge or ZIP")
+  add_executable(peer_test tests/peer.c)
+  target_link_libraries(peer_test PRIVATE aofront)
+  option(ASTERIX_LOOPBACK_TESTS "Run UDP co-op tests on 127.0.0.1:29296" OFF)
+  if(ASTERIX_LOOPBACK_TESTS)
+    foreach(data ASTERIX_TEST_DATA ASTERIX_TEST_ROM)
+      if(EXISTS "${${data}}")
+        add_test(NAME "peer_${data}" COMMAND peer_test "${${data}}")
+        set_tests_properties("peer_${data}" PROPERTIES RESOURCE_LOCK coop_port TIMEOUT 20 ENVIRONMENT "AO_PC_DATA=")
+      endif()
+    endforeach()
+  endif()
+  if(EXISTS "${ASTERIX_TEST_DATA}" OR EXISTS "${ASTERIX_TEST_ROM}")
     add_executable(campaign tests/campaign.c)
     target_link_libraries(campaign PRIVATE aocore)
-    add_executable(save_test tests/save.c)
-    target_link_libraries(save_test PRIVATE aofront)
+  endif()
+  if(EXISTS "${ASTERIX_TEST_ROM}")
+    add_executable(cartridge_test tests/cartridge.c)
+    target_link_libraries(cartridge_test PRIVATE aocore)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/rom-only")
+    add_test(NAME rom_only COMMAND cartridge_test "${ASTERIX_TEST_ROM}")
+    add_test(NAME rom_only_saves COMMAND save_test "${ASTERIX_TEST_ROM}")
+    add_executable(rom_audio_test tests/romaudio.c)
+    target_link_libraries(rom_audio_test PRIVATE aofront)
+    add_test(NAME rom_audio COMMAND rom_audio_test "${ASTERIX_TEST_ROM}")
+    add_test(NAME rom_only_campaign COMMAND campaign "${ASTERIX_TEST_ROM}")
+    set_tests_properties(rom_only rom_only_saves rom_audio rom_only_campaign PROPERTIES TIMEOUT 90
+      WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/rom-only"
+      ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;AO_TEST_PREFS=${CMAKE_CURRENT_BINARY_DIR}/test-save-rom;AO_PC_DATA=")
+  endif()
+  if(EXISTS "${ASTERIX_TEST_DATA}")
     add_test(NAME saves COMMAND save_test "${ASTERIX_TEST_DATA}")
     set_tests_properties(saves PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;AO_TEST_PREFS=${CMAKE_CURRENT_BINARY_DIR}/test-save;XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/test-config")
     add_executable(practice_test tests/practice.c)
@@ -122,7 +171,6 @@ if(BUILD_TESTING)
     set_tests_properties(launcher PROPERTIES ENVIRONMENT
       "AO_TEST_PREFS=${CMAKE_CURRENT_BINARY_DIR}/test-ui;SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/test-config")
     add_test(NAME campaign COMMAND campaign "${ASTERIX_TEST_DATA}")
-    set(ASTERIX_TEST_ROM "" CACHE FILEPATH "Optional European SNES cartridge or ZIP for native campaign tests")
     if(EXISTS "${ASTERIX_TEST_ROM}")
       add_test(NAME cartridge_saves COMMAND save_test "${ASTERIX_TEST_ROM}")
       file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/cartridge")
@@ -136,12 +184,21 @@ if(BUILD_TESTING)
 endif()
 
 # A small OFL type atlas keeps the launcher self-contained, including before
-# the first run. See ui/OFL.txt for the Montserrat license.
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ui/text.bin)
-file(READ "${CMAKE_CURRENT_SOURCE_DIR}/ui/text.bin" AO_FONT HEX)
-string(REGEX REPLACE "(..)" "0x\\1," AO_FONT "${AO_FONT}")
-string(REGEX REPLACE "(....................................................................................................)" "\\1\n" AO_FONT "${AO_FONT}")
-file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/font.inc" CONTENT "@AO_FONT@\n" @ONLY)
+# the first run. See ui/OFL.txt for the Bangers and DM Sans licenses.
+function(embed_ui source output)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${source})
+  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/${source}" AO_BYTES HEX)
+  string(REGEX REPLACE "(..)" "0x\\1," AO_BYTES "${AO_BYTES}")
+  string(REGEX REPLACE "(....................................................................................................)" "\\1\n" AO_BYTES "${AO_BYTES}")
+  file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${output}" CONTENT "@AO_BYTES@\n" @ONLY)
+endfunction()
+embed_ui(ui/text.bin font.inc)
+if(NOT ANDROID)
+  embed_ui(ui/asterix.png icon.inc)
+endif()
 target_include_directories(aofront PUBLIC "${CMAKE_CURRENT_BINARY_DIR}")
 add_custom_command(TARGET asterix POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
   "${CMAKE_CURRENT_SOURCE_DIR}/ui/OFL.txt" "$<TARGET_FILE_DIR:asterix>/OFL.txt")
+
+add_custom_command(TARGET asterix POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+  "${CMAKE_CURRENT_SOURCE_DIR}/third_party/opal/LICENSE.txt" "$<TARGET_FILE_DIR:asterix>/Opal-LICENSE.txt")

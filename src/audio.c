@@ -1,5 +1,6 @@
 #include "audio.h"
 #include "music.h"
+#include "romaudio.h"
 
 typedef struct {
     const u8 *data;
@@ -10,7 +11,9 @@ struct Audio {
     SDL_AudioStream *stream;
     const Assets *assets;
     const char *song;
+    bool songGap;
     Music *music;
+    RomAudio *cart;
     u8 *bank[3];
     Sample sample[48];
 };
@@ -47,6 +50,15 @@ Audio *audio_open(const Assets *assets) {
         return NULL;
     }
     a->assets = assets;
+    if (rom_only(assets)) {
+        a->cart = rom_audio_new(assets->rom);
+        if (!a->cart) {
+            logw("Cannot load cartridge audio banks");
+            audio_close(a);
+            return NULL;
+        }
+        return a;
+    }
     for (int i = 0; i < 3; i++)
         if (!load_samples(a, i)) logw("Cannot read SAMPLES%d.DAT", i + 1);
     a->music = music_create(assets);
@@ -57,6 +69,7 @@ Audio *audio_open(const Assets *assets) {
 void audio_close(Audio *a) {
     if (!a) return;
     if (a->stream) SDL_DestroyAudioStream(a->stream);
+    rom_audio_free(a->cart);
     music_free(a->music);
     for (int i = 0; i < 3; i++)
         free(a->bank[i]);
@@ -82,6 +95,11 @@ const char *audio_track(Screen screen, int level) {
         "OBELIX18.MID", "OBELIX11.MID", "OBELIX16.MID", "OBELIX3.MID",  "OBELIX4.MID",  "OBELIX6.MID",
         "OBELIX6.MID",  "OBELIX12.MID", "OBELIX12.MID", "OBELIX12.MID", "OBELIX12.MID"};
     switch (screen) {
+    case PC_LEGAL:
+    case PC_PUBLISHER:
+    case PC_LANGUAGE:
+    case PC_STORY: return "INTRO1.MID";
+    case PC_CHASE: return "INTRO2.MID";
     case TITLE:
     case PASSWORD_ENTRY:
     case CHARACTER: return "TITLE.MID";
@@ -97,13 +115,22 @@ const char *audio_track(Screen screen, int level) {
 
 void audio_trigger(Audio *a, uint64_t sounds) {
     if (!a) return;
+    if (a->cart) {
+        rom_audio_trigger(a->cart, sounds);
+        return;
+    }
     for (int i = 0; sounds && i < 48; i++, sounds >>= 1)
         if (sounds & 1) a->sample[i].cursor = 0;
 }
 
 void audio_mix(Audio *a, const Preferences *prefs, float *out, int frames) {
+    if (a->cart) {
+        rom_audio_render(a->cart, out, frames, prefs->value[MUSIC_VOLUME] * .2f,
+                         prefs->value[EFFECT_VOLUME] * .2f);
+        return;
+    }
     SDL_memset(out, 0, (size_t)frames * 2 * sizeof(float));
-    music_render(a->music, out, frames, prefs->value[MUSIC_VOLUME] * .2f);
+    if (!a->songGap) music_render(a->music, out, frames, prefs->value[MUSIC_VOLUME] * .2f);
     float gain = prefs->value[EFFECT_VOLUME] * (.16f / 128);
     for (int i = 0; i < 48; i++) {
         Sample *s = a->sample + i;
@@ -120,14 +147,32 @@ void audio_mix(Audio *a, const Preferences *prefs, float *out, int frames) {
         out[i] = SDL_clamp(out[i], -1.f, 1.f);
 }
 
-void audio_update(Audio *a, const Preferences *prefs, Screen screen, int level) {
+void audio_update(Audio *a, const Preferences *prefs, const Screens *ui, int level) {
     if (!a) return;
-    const char *name = audio_track(screen, level);
+    Screen screen = ui->screen;
+    /* The DOS driver stops the score half a second before each automatic
+     * song change. A manual skip changes the screen immediately. */
+    bool gap = (screen == PC_STORY || screen == PC_CHASE) && ui->openingDuration > 0 &&
+               (int)ui->age >= ui->openingDuration - 30;
+    if (gap != a->songGap) {
+        SDL_ClearAudioStream(a->stream);
+        a->songGap = gap;
+    }
+    if (a->cart) rom_audio_select(a->cart, screen, level);
+    const char *name = a->cart ? NULL : audio_track(screen, level);
     if (name && a->music && (!a->song || strcmp(name, a->song))) {
         a->song = name;
         size_t size = 0;
-        u8 *d = assets_read(a->assets, name, &size);
-        if (!music_load(a->music, d, size)) logw("Cannot play %s", name);
+        /* Prefer the DOS sequence in the EPF. Windows installs may only
+         * have the corresponding Standard MIDI file. */
+        char hmp[24];
+        SDL_snprintf(hmp, sizeof hmp, "%.*s.HMP", (int)strlen(name) - 4, name);
+        u8 *d = assets_read(a->assets, hmp, &size);
+        if (!music_load(a->music, d, size)) {
+            free(d);
+            d = assets_read(a->assets, name, &size);
+            if (!music_load(a->music, d, size)) logw("Cannot play %s", name);
+        }
         free(d);
     }
     /* A short queue keeps sound close to the visible action. The mixer

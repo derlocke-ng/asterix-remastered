@@ -47,9 +47,9 @@ SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy "$dist/$app" --appimage-extract-an
 test -s "$shot"
 
 "${ZIG:-zig}" cc -target x86_64-windows-gnu -O2 -s -std=c11 \
-    -I"$mingw/include" -I"$z" -I"$build" -Isrc src/*.c \
+    -I"$mingw/include" -I"$z" -I"$build" -Isrc -Ithird_party src/*.c third_party/opal/opal.c \
     "$z"/{inflate,inffast,inftrees,zutil,adler32,crc32,uncompr}.c \
-    "$mingw/lib/libSDL3.dll.a" -Wl,--subsystem,windows -o "$build/asterix.exe"
+    "$mingw/lib/libSDL3.dll.a" -lws2_32 -Wl,--subsystem,windows -o "$build/asterix.exe"
 python3 tools/windows_zip.py "$build/asterix.exe" "$sdl" "$z" "$dist/$win"
 cd "$dist"
 vapp="Asterix-Obelix-$version-x86_64.AppImage"

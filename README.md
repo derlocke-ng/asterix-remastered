@@ -3,13 +3,27 @@
 [![Build, test and release](https://github.com/derlocke-ng/asterix-remastered/actions/workflows/release.yml/badge.svg)](https://github.com/derlocke-ng/asterix-remastered/actions/workflows/release.yml)
 [![Latest release](https://img.shields.io/github/v/release/derlocke-ng/asterix-remastered)](https://github.com/derlocke-ng/asterix-remastered/releases/latest)
 
-Play the original single-player adventure as Asterix or Obelix on Linux and Windows.
+Play as Asterix or Obelix on Linux, Windows and Android.
 This unofficial native port brings save slots, rewind, gamepad controls, graphics filters
-and a resizable window to the reverse-engineered PC game.
+and a resizable window to the PC and European SNES editions.
 
-[Visit the website](https://derlocke-ng.github.io/asterix-remastered/) · [Setup guide](https://derlocke-ng.github.io/asterix-remastered/#play) · [Making of](https://derlocke-ng.github.io/asterix-remastered/#story)
+[Website and setup guide](https://derlocke-ng.github.io/asterix-remastered/#play) · [Making of](https://derlocke-ng.github.io/asterix-remastered/#story)
 
 **You need your own game files.** No original game data or emulator is included.
+
+## Android
+
+[Download the Android APK](https://github.com/derlocke-ng/asterix-remastered/releases/latest/download/Asterix-Obelix-Android.apk)
+for Android 8 or later on ARM64 or x86-64. Open **Browse files** and select your game.
+Move with the left pad and use the right buttons to run, jump and punch.
+Tap the pause icon for the menu. Physical gamepads work too.
+
+**Updating from v0.2.0 or later?** Install the new official APK over your existing
+app to keep your saves, settings and imports. Choose **Update** when Android asks.
+
+**Coming from a dev preview?** Those APKs used temporary certificates. Uninstall
+the preview once before installing v0.2.0. This clears local saves and imported
+copies. Keep your original game files.
 
 ## Screenshots
 
@@ -24,28 +38,48 @@ Captured on PC in v0.1.0 at **2×** with the **Sharp** filter and experimental 1
 
 ## Download and play
 
-**Testing on a phone?** See the [Android and co-op preview](https://github.com/derlocke-ng/asterix-remastered/tree/v0.2.0-dev.5#android-and-co-op-preview) for the APK and touch controls. The preview also adds the [PC opening, DOS music and act numbers](https://derlocke-ng.github.io/asterix-remastered/#pc-opening) and standalone cartridge play with the original HUD and four languages.
-
-### Stable v0.1.0
-
 | Platform | Download | Start |
 | --- | --- | --- |
 | Windows x64 | [Windows ZIP](https://github.com/derlocke-ng/asterix-remastered/releases/latest/download/Asterix-Obelix-Windows-x64.zip) | Extract the whole ZIP. Run `asterix.exe` with `SDL3.dll` beside it. |
 | Linux x86-64 | [AppImage](https://github.com/derlocke-ng/asterix-remastered/releases/latest/download/Asterix-Obelix-x86_64.AppImage) | Make the file executable in Properties or run `chmod +x Asterix-Obelix-x86_64.AppImage`, then open it. |
 
-1. Drop a **PC ISO**, ZIP containing `OBELIX.EPF`, or the installed `OBELIX.EPF` onto the launcher. You can also browse with **Ctrl+O**, pass the path on the command line or drop the file onto the Windows executable.
-2. Select **Launch game**, then **1 Player Start**. Use Left or Right to pick your hero and Enter or A to confirm.
+1. Browse for or drop a **PC ISO**, ZIP containing `OBELIX.EPF`, or the installed `OBELIX.EPF` onto the launcher. You can also browse with **Ctrl+O**, pass the path on the command line or drop the file onto the Windows executable.
+2. Select **Launch game**. In solo play, use the arrows or D-pad to choose a flag. Press Enter or A to confirm or skip a scene. Select **1 Player Start** on PC or **Start Game** on the standalone cartridge. Use Left or Right to pick your hero and Enter or A to confirm.
 3. Press **Esc** or **Start** during play to pause. Choose a slot, save, then use **Continue last save** in the launcher to pick up later.
 
-**European SNES levels** work with the cartridge alone in the
-[development preview](https://github.com/derlocke-ng/asterix-remastered/releases/tag/v0.2.0-dev.5).
-Choose a flag and confirm with Enter or A. Both heroes reached the credits on
-Medium with DOS behavior and the original playfield.
+**PC opening and music** — Solo play uses the original logo screens, six language flags,
+scrolling map and forest chase. The PC soundtrack uses the DOS HMI scores and AdLib
+banks with MIDI fallback. The opening and nine-voice FM music were
+[compared with DOSBox](docs/dosbox-comparison.md). Some menu prompts and animation timings are reconstructed.
+The Village is Act 0 and The Crossing is Act 1. Bonus rooms and stadium events
+show the act they belong to. Resuming a save skips the opening.
 
-**Stable v0.1.0** requires both versions. Choose the PC file first, then the
-European *Asterix & Obelix* cartridge (.sfc, .smc or ZIP). The port reads level data
-from the cartridge and still uses PC sprites, menus, music, animation and gameplay tables.
-The separate game called *Asterix* is incompatible.
+**European SNES cartridge** — Open a European *Asterix & Obelix* cartridge
+(.sfc, .smc or ZIP) by itself. The separate game called *Asterix* is incompatible.
+For a new solo game, select a flag with Up or Down and confirm with Enter or A.
+Confirm again to skip a scene. Choose **Language** at the title to replay the opening
+in French, English, German or Spanish.
+
+The port reads the portraits, health bars, numbers, story text, music and samples
+from the cartridge. Obelix walks in from the left during scoring, Asterix from
+the right. The forest chase, menus, later story screens and sound mix are
+reconstructions. To compare with the PC presentation, add `--pc-data` and your PC file.
+
+## Two players
+
+After selecting a game, press **1P / Solo** to cycle between solo, local co-op, host and join.
+
+- **Local** — Use two gamepads or combine touch or keyboard with one gamepad.
+  With one pad, it controls player two. For a shared keyboard, player two moves
+  with I J K L, runs with U, jumps with O and punches with P.
+- **Host and Join** — Use matching game files on a trusted private network. Both
+  players enter the host's local IPv4 address. Launch Host first. Host controls
+  Obelix and guest controls Asterix. Direct play uses UDP 29296 without encryption
+  or authentication. There is no relay. Esc leaves the session.
+- The camera and exits follow player one. Crossing, the stadium, Olympic events
+  and the bull run share one contestant or vehicle. Direct sessions skip story
+  and tally screens and disable saving, rewind and cheats. Network tests used
+  two instances on one computer. A two-player playthrough remains unverified.
 
 ## Controls
 
@@ -91,14 +125,13 @@ at 2×. Open an image at full size to see the edges of the wings and the palm le
 | ![Debug menu with stages and five practice options](docs/screenshots/level-select.png) | ![Obelix saved in the village in slot one](docs/screenshots/save-game.png) |
 
 - Resize the same window from the launcher through gameplay, or pick a resolution in Settings.
-- PC and paired SNES runs each have three local save slots. Use the same game files and a
+- PC, paired and ROM-only runs each have three local save slots. Use the same game files and a
   compatible build to resume. Save before selecting another stage.
 - F3 starts any of 44 stages, including 16 bonus rooms. Try Half speed or Auto sprint.
   No damage still allows pits and crushing. Cheats last for the current session.
 - The best-tested setup is **Medium, DOS behavior, Original playfield**. Automated runs
-  reach the credits with both heroes. The 16:9 playfield is experimental and can affect
+  reach the credits with both heroes on PC, standalone cartridge and paired data. The 16:9 playfield is experimental and can affect
   spawns. SNES behavior approximates selected movement and event mechanics.
-  This release supports one player.
 
 For source builds, command-line options, testing and releases, see the
 [development guide](docs/development.md).

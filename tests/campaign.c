@@ -1,8 +1,9 @@
 /* Exercise the campaign boundaries without a window or a copy of DOSBox.
- * Supply a path to the PC data, optionally a directory for BMPs. */
+ * Supply a path to the PC data or a cartridge, optionally a directory for BMPs. */
 #include "screens.h"
 #include "view.h"
 #include "routes.h"
+#include "practice.h"
 
 #define CHECK(expr)                                                                                          \
     do {                                                                                                     \
@@ -126,9 +127,111 @@ static u16 route_keys(int level, int frame) {
     return route_button(route[frame / 12]);
 }
 
+static void pc_opening(void) {
+    u32 stories[6];
+    for (int lang = 0; lang < 6; lang++) {
+        screens_startup(&ui);
+        for (int i = 0; i < 528; i++) CHECK(screens_tick(&ui) == UI_STAY);
+        CHECK(ui.screen == PC_PUBLISHER && !ui.age);
+        for (int i = 0; i < 534; i++) CHECK(screens_tick(&ui) == UI_STAY);
+        CHECK(ui.screen == PC_LANGUAGE && !ui.age);
+        screens_key(&ui, lang < 3 ? UI_LEFT : UI_RIGHT);
+        for (int i = 0; i < 3 && ui.language != lang; i++) screens_key(&ui, UI_DOWN);
+        CHECK(ui.language == lang);
+        next_page();
+        CHECK(ui.screen == PC_LANGUAGE && ui.flagConfirmed);
+        for (int i = 0; i < 86; i++) screens_tick(&ui);
+        CHECK(ui.screen == PC_STORY && !ui.age);
+        for (int i = 0; i < 700; i++) screens_tick(&ui);
+        screens_render(&ui, &fb);
+        u32 hash = 0;
+        for (int i = 0; i < fb.w * fb.h; i++) hash = hash * 31 + fb.px[i];
+        for (int i = 0; i < lang; i++) CHECK(hash != stories[i]);
+        stories[lang] = hash;
+        int ticks = 700;
+        while (ticks < 5000 && ui.screen == PC_STORY) {
+            screens_tick(&ui);
+            ticks++;
+        }
+        if (lang == 1) CHECK(ticks == 3572);
+        CHECK(ui.screen == PC_CHASE && ui.chase);
+        for (int i = 0; i < 2841; i++) {
+            CHECK(ui.screen == PC_CHASE);
+            if (!(i % 20)) screens_render(&ui, &fb);
+            screens_tick(&ui);
+        }
+        CHECK(ui.screen == TITLE && !ui.chase && ui.animateTitle);
+    }
+    screens_startup(&ui);
+    next_page();
+    next_page();
+    for (int i = 0; i < 1620; i++) screens_tick(&ui);
+    CHECK(ui.screen == PC_STORY && !ui.age);
+    CHECK(screens_key(&ui, UI_BACK) == UI_STAY);
+    CHECK(ui.screen == PC_CHASE && ui.chase);
+    next_page();
+    CHECK(ui.screen == TITLE && !ui.chase);
+    ui.language = 1;
+}
+
+static void pc_cards(void) {
+    for (int i = 0; i < PRACTICE_COUNT; i++) {
+        int level = practice_levels[i];
+        CHECK(practice_start(&w, level, 1, 0));
+        CHECK(!step(0, NULL));
+        if (w.introState && level != 23) {
+            const DrawCmd *left = NULL, *right = NULL;
+            for (int j = 0; j < w.draw.n[0]; j++) {
+                const DrawCmd *cmd = &w.draw.c[0][j];
+                if (cmd->bank != 0x2e || cmd->frame >= 10) continue;
+                if (!left || cmd->x < left->x) {
+                    right = left;
+                    left = cmd;
+                } else right = cmd;
+            }
+            CHECK(left && (right ? 10 * left->frame + right->frame : left->frame) == level);
+        } else {
+            /* Isolate the temporary HUD text from the level and its timer. */
+            fb_clear(&fb, 0);
+            hud_draw(&fb, &view.hud, &w);
+            u8 row[320 * 8];
+            memcpy(row, fb.px + 27 * fb.w, sizeof row);
+            w.levelTick = 121;
+            fb_clear(&fb, 0);
+            hud_draw(&fb, &view.hud, &w);
+            CHECK(memcmp(row, fb.px + 27 * fb.w, sizeof row));
+        }
+    }
+}
+
 static void village(void) {
-    screens_title(&ui);
-    page(TITLE, "title", 30);
+    screens_startup(&ui);
+    if (rom_only(ui.assets)) {
+        page(ROM_LEGAL, "copyright", 30);
+        next_page();
+        page(ROM_PUBLISHER, "publisher", 30);
+        next_page();
+        if (ui.language == 0) screens_key(&ui, UI_DOWN);
+        page(ROM_LANGUAGE, "language", 30);
+        next_page();
+        page(ROM_STORY, "opening", 900);
+        next_page();
+        page(ROM_CHASE, "chase", 2160);
+        next_page();
+    } else {
+        page(PC_LEGAL, "copyright", 30);
+        next_page();
+        page(PC_PUBLISHER, "publisher", 30);
+        next_page();
+        page(PC_LANGUAGE, "language", 65);
+        next_page();
+        next_page(); /* Skip the confirmation fade. */
+        page(PC_STORY, "opening", 690);
+        next_page();
+        page(PC_CHASE, "chase", 1170);
+        next_page();
+    }
+    page(TITLE, "title", 60);
     next_page();
     if (ui.character != character) screens_key(&ui, UI_RIGHT);
     page(CHARACTER, "character", 30);
@@ -145,6 +248,7 @@ static void village(void) {
         CHECK(p->score == score + time * 50);
         CHECK(screens_after_level(&ui, &w, time));
         page(TALLY, "tally", 45);
+        if (rom_only(ui.assets)) page(TALLY, "counting", 85);
         next_page();
         page(INTRO, "intro1", 60);
         next_page();
@@ -242,8 +346,10 @@ static void rugby(void) {
             CHECK(screens_after_level(&ui, &w, time));
             page(SOUVENIR, "rugby", 60);
             next_page();
-            CHECK(ui.screen == PASSWORD_CARD);
-            next_page();
+            if (!rom_only(ui.assets)) {
+                CHECK(ui.screen == PASSWORD_CARD);
+                next_page();
+            }
             CHECK(ui.screen == INTRO);
             next_page();
             CHECK(screens_key(&ui, UI_OK) == UI_RESUME);
@@ -310,8 +416,10 @@ static void stadium(void) {
             CHECK(screens_after_level(&ui, &w, time));
             page(SOUVENIR, "laurels", 80);
             next_page();
-            CHECK(ui.screen == PASSWORD_CARD);
-            next_page();
+            if (!rom_only(ui.assets)) {
+                CHECK(ui.screen == PASSWORD_CARD);
+                next_page();
+            }
             page(INTRO, "egypt", 80);
             next_page();
             CHECK(screens_key(&ui, UI_OK) == UI_RESUME);
@@ -400,7 +508,13 @@ static void playthrough(void) {
                 seq++;
                 continue;
             }
-            u16 buttons = route_button(*seq++);
+            /* On the cartridge Asterix reaches the Pyrenees ramp a pixel
+             * further back after riding the pirate barrel. Walk one beat. */
+            char key = *seq;
+            if (level == 18 && character == 1 && rom_only(ui.assets) && seq - stages[i].buttons[1] == 75)
+                key = 'e';
+            seq++;
+            u16 buttons = route_button(key);
             for (int f = 0; f < hold && !ended; f++) {
                 int objective = w.game.objective;
                 ended = step(buttons, &time);
@@ -706,9 +820,13 @@ int main(int argc, char **argv) {
     CHECK(view_load(&view, &a, &tables));
     screens_init(&ui, &w);
     fb_init(&fb, 320, 200);
+    if (!rom_only(&a)) {
+        pc_opening();
+        pc_cards();
+    }
     for (character = 0; character <= 1; character++) {
         playthrough();
-        passwords();
+        if (!rom_only(&a)) passwords(); /* PC face-code cards */
         bonus();
         missed_hurdle();
         punch_edges();

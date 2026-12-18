@@ -38,6 +38,8 @@ typedef struct {
     bool haveDir;
 } Assets;
 
+static inline bool rom_only(const Assets *a) { return a->rom && !a->companion[0]; }
+
 bool assets_open_game(Assets *a, const char *path, const char *pc);
 bool assets_open(Assets *a, const char *path);
 void assets_close(Assets *a);

@@ -21,3 +21,9 @@ __pycache__/
 *.cab
 /OBELIX/
 /data/
+*.apk
+*.idsig
+*.jks
+*.keystore
+*.p12
+*.pass

@@ -82,7 +82,6 @@ figcaption button,.caption button,.close{border:2px solid var(--ink);box-shadow:
 .platform article[hidden]+article:not([hidden]){margin:0}
 .platform h3{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 em{display:inline-block;font:800 14px/1.2 'DM Sans',sans-serif;letter-spacing:0;border-radius:5px;padding:6px 9px;background:#d6edc5}
-em.preview{background:#ffe3a2}
 .platform .button{margin:18px 0 22px;font-size:17px;padding:9px 16px}
 .platform ol{padding-left:1.4em;margin-bottom:0}
 li+li{margin-top:10px}

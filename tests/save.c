@@ -32,11 +32,12 @@ static void step(int n) {
 }
 static void compare_after_load(int hero, int level) {
     CHECK(practice_start(&w, level, 1, hero));
+    w.game.language = level % (rom_only(w.assets) ? 4 : 6);
     step(3);
     int slot = 1 + level % SAVE_SLOTS;
     int mode = BEHAVIOR_AUTO;
     CHECK(save_write(&w, slot, BEHAVIOR_SNES));
-    SaveInfo info = save_info(w.assets->rom != NULL, slot);
+    SaveInfo info = save_info(save_source(w.assets), slot);
     CHECK(info.valid && info.level == level && info.hero == hero);
     step(7);
     size_t n = world_snapshot(&w, NULL, false);
@@ -70,6 +71,41 @@ int main(int argc, char **argv) {
     for (int hero = 0; hero < 2; hero++)
         for (int i = 0; i < PRACTICE_COUNT; i++)
             compare_after_load(hero, practice_levels[i]);
+    for (int hero = 0; hero < 2; hero++) {
+        CHECK(practice_start(&w, 0, 1, hero));
+        settings.coop = true;
+        settings.partnerInput = IN_RUN | IN_RIGHT;
+        settings.partnerSnes = true;
+        int original = world_partner(&w)->x;
+        int leader = world_player(&w)->x;
+        for (int n = 0; n < 40; n++)
+            do {
+                CHECK(!practice_step(&w, &settings, 0, NULL));
+            } while (w.drawPending);
+        CHECK(world_dual(&w) && w.sim.ast == &w.ast && !w.ast.absent && !w.player.absent);
+        CHECK(world_partner(&w)->x > original && world_player(&w)->x == leader);
+        CHECK(world_partner(&w)->snes && !world_player(&w)->snes);
+        int x = world_partner(&w)->x;
+        CHECK(save_write(&w, 1, BEHAVIOR_AUTO));
+        step(12);
+        int behavior = 0;
+        CHECK(save_restore(&w, 1, &behavior) && world_dual(&w));
+        CHECK(w.sim.ast == &w.ast && world_partner(&w)->x == x);
+        History h = {0};
+        for (int n = 0; n < 12; n++) {
+            step(1);
+            history_record(&h, &w);
+        }
+        int moved = world_partner(&w)->x;
+        CHECK(history_back(&h, &w) && history_back(&h, &w));
+        CHECK(world_partner(&w)->x < moved && w.sim.ast == &w.ast);
+        history_reset(&h);
+        CHECK(practice_start(&w, 12, 1, hero));
+        step(3);
+        CHECK(w.coop && !world_dual(&w) && world_partner(&w)->absent);
+    }
+    settings.coop = false;
+    settings.partnerInput = 0;
     CHECK(practice_start(&w, 0, 1, 0));
     step(75);
     Preferences p;
@@ -94,9 +130,10 @@ int main(int argc, char **argv) {
     key(SDLK_RETURN);
     CHECK(launcher(&p, 2, NULL, renderer, &session));
     CHECK(session.loaded && w.player.x == x);
-    int last = save_latest(a.rom != NULL);
+    int last = save_latest(save_source(&a));
     char path[2048];
-    SDL_snprintf(path, sizeof path, "%s/%s-%d.sav", getenv("AO_TEST_PREFS"), a.rom ? "snes" : "pc", last);
+    SDL_snprintf(path, sizeof path, "%s/%s-%d.sav", getenv("AO_TEST_PREFS"), save_prefix(save_source(&a)),
+                 last);
     CHECK(SDL_SaveFile(path, "broken", 6));
     CHECK(!save_restore(&w, last, &p.value[BEHAVIOR]) && w.player.x == x && w.loaded);
     SDL_DestroyRenderer(renderer);

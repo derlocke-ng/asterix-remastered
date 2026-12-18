@@ -43,6 +43,18 @@ int main(int argc, char **argv) {
     key(SDLK_RETURN);
     CHECK(launcher(&p, 2, "launcher-ready.bmp", NULL, NULL));
     CHECK(!strcmp(argv[1], p.path));
+    click(295, 598);
+    CHECK(!launcher(&p, 2, NULL, NULL, NULL) && p.practice.coop);
+    click(295, 598);
+    CHECK(!launcher(&p, 2, "launcher-host.bmp", NULL, NULL) && !p.practice.coop && p.network == 1);
+    SDL_SetClipboardText("127.0.0.1");
+    click(892, 505);
+    click(295, 598);
+    click(827, 602);
+    CHECK(launcher(&p, 2, "launcher-join.bmp", NULL, NULL) && p.network == 2 &&
+          !strcmp(p.address, "127.0.0.1"));
+    click(295, 598);
+    CHECK(!launcher(&p, 2, NULL, NULL, NULL) && p.network == 0 && !p.practice.coop);
     click(221, 220);
     click(887, 287);
     key(SDLK_DOWN);

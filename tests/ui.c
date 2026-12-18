@@ -68,12 +68,54 @@ static void controller(void) {
     CHECK(combine_input(&p, IN_JUMP, 0) == IN_JUMP && p.practice.snes);
     CHECK(bind_input(&p, 5, true, SDL_GAMEPAD_BUTTON_NORTH));
     CHECK(frontend_buttons(&p) == (IN_RIGHT | IN_ATTACK | IN_RUN));
+    p.practice.coop = true;
+    CHECK(frontend_buttons(&p) == 0 && p.practice.partnerInput == (IN_RIGHT | IN_ATTACK | IN_RUN));
+    SDL_JoystickID second = SDL_AttachVirtualJoystick(&desc);
+    SDL_Joystick *js2 = SDL_OpenJoystick(second);
+    CHECK(js2 && SDL_SetJoystickVirtualButton(js2, SDL_GAMEPAD_BUTTON_DPAD_LEFT, true));
+    SDL_UpdateJoysticks();
+    pad_connect();
+    CHECK(frontend_buttons(&p) == (IN_RIGHT | IN_ATTACK | IN_RUN));
+    CHECK(p.practice.partnerInput == IN_LEFT);
+    SDL_CloseJoystick(js2);
+    CHECK(SDL_DetachVirtualJoystick(second));
     SDL_CloseJoystick(js);
     CHECK(SDL_DetachVirtualJoystick(id));
     pad_close();
 }
 
+static void touchscreen(void) {
+    Touch t = {0};
+    SDL_Event e = {0};
+    e.type = SDL_EVENT_FINGER_DOWN;
+    e.tfinger.touchID = 1;
+    e.tfinger.fingerID = 3;
+    e.tfinger.x = 101.f / 480;
+    e.tfinger.y = 200.f / 270;
+    CHECK(touch_event(&t, &e, 480.f / 270, false) == SDLK_RIGHT);
+    CHECK(touch_buttons(&t) == IN_RIGHT);
+    e.tfinger.fingerID = 4;
+    e.tfinger.x = 432.f / 480;
+    e.tfinger.y = 214.f / 270;
+    CHECK(!touch_event(&t, &e, 480.f / 270, true));
+    CHECK(touch_buttons(&t) == (IN_RIGHT | IN_JUMP));
+    e.tfinger.fingerID = 5;
+    e.tfinger.x = 362.f / 480;
+    touch_event(&t, &e, 480.f / 270, true);
+    CHECK(touch_buttons(&t) == (IN_RIGHT | IN_RUN | IN_JUMP));
+    e.type = SDL_EVENT_FINGER_CANCELED;
+    touch_event(&t, &e, 480.f / 270, true);
+    CHECK(touch_buttons(&t) == (IN_RIGHT | IN_JUMP));
+    e.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+    touch_event(&t, &e, 480.f / 270, true);
+    CHECK(!touch_buttons(&t));
+    e.type = SDL_EVENT_FINGER_DOWN;
+    e.tfinger.x = 439.f / 480;
+    e.tfinger.y = 51.f / 270;
+    CHECK(touch_event(&t, &e, 480.f / 270, true) == SDLK_ESCAPE);
+}
 int main(int argc, char **argv) {
+    touchscreen();
     CHECK(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD));
     SDL_Window *window = NULL;
     SDL_Renderer *renderer = NULL;

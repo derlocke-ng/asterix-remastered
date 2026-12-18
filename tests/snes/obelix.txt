@@ -1,0 +1,21 @@
+# English, start, run to the first crate, jump and punch.
+970 -
+3 d
+23 -
+3 S
+80 -
+3 S
+80 -
+3 S
+80 -
+3 S
+80 -
+3 S
+80 -
+3 S
+80 -
+3 S
+350 -
+@village
+168 rY
+13 rYBA obelix.ppm

@@ -7,6 +7,7 @@
 typedef enum { SMALL, BODY, HEADING, BOLD } Font;
 bool art_init(SDL_Renderer *renderer);
 void art_free(void);
+void window_icon(SDL_Window *window);
 void rect(int x, int y, int w, int h, u32 color);
 void panel(int x, int y, int w, int h, int r, u32 color);
 int text_width(Font font, const char *label);

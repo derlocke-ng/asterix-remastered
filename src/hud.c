@@ -1,5 +1,7 @@
 #include "hud.h"
+#include "romui.h"
 
+#include <stdio.h>
 #include <string.h>
 
 /* The EXE draws into a buffer with an 8-pixel border round the screen:
@@ -7,6 +9,7 @@
 enum { BORDER = 8, FONT_DIGITS = 0x10, BAR_EMPTY = 0x45, BAR_FULL = 0x4d, BAR_LEFT = 0x4e, BAR_RIGHT = 0x4f };
 
 bool hud_load(Hud *h, const Assets *a) {
+    if(rom_only(a)){*h=(Hud){0};return true;}
     bool ok = spr_load(&h->font, a, "GAMEFONT.SPR");
     if (!spr_load(&h->act, a, "ACT.SPR")) ok = false;
     return ok;
@@ -52,7 +55,28 @@ static void number2(Framebuffer *fb, const Hud *h, u32 v, int x, int y) {
     blit(fb, &h->font, (int)(v % 10) + FONT_DIGITS, x + 8, y, false);
 }
 
+/* Short, non-blocking caption for entries without the large ACT.SPR
+ * card. The tower's introState drives its walk-in, not a title. */
+static void entry_caption(Framebuffer *fb, const Hud *h, const World *w) {
+    int level = w->game.level;
+    if (w->levelTick > 120 || (w->introState && level != 23)) return;
+    if (level < 0 || level == 28 || level > 48) return;
+    static const int parent[] = {1, 2, 3, 8, 12, 12, 12};
+    static const char *const act[] = {"ACTE", "ACT", "AKT", "ACTO", "ATO", "ATTO"};
+    int number = level;
+    if (level >= 29) number = level - 29;
+    else if (level >= 21) number = parent[level - 21];
+    char label[96];
+    const char *title = level >= 29 ? "BONUS" : world_level_title(w, number);
+    snprintf(label, sizeof label, "%s %d  %s", act[w->game.language], number, title);
+    int x = (fb->w - (int)strlen(label) * 8) / 2;
+    for (const char *c = label; *c; c++, x += 8)
+        blit(fb, &h->font, (u8)*c - 32, x + BORDER, 27 + BORDER, false);
+}
+
 void hud_draw(Framebuffer *fb, const Hud *h, World *w) {
+    if(rom_only(w->assets)){rom_hud(fb,w);return;}
+    entry_caption(fb, h, w);
     const Game *g = &w->game;
     Rugby *r = &w->game.rugby;
     int level = g->level;
@@ -82,5 +106,5 @@ void hud_draw(Framebuffer *fb, const Hud *h, World *w) {
         number2(fb, h, (u32)p->lives, 0xa, 0x22);
     }
     if (g->oly.timerFrozen) return;
-    number2(fb, h, (u32)w->timer / 0x154, 0x9e, 0xa);
+    number2(fb, h, (u32)world_timer_display(w), 0x9e, 0xa);
 }
