@@ -46,14 +46,14 @@ def lobbies():
     assert not relay.lobbies
 
 
-def loopback(command, mode):
+def loopback(command, mode="--relay", *guest):
     relay = Relay()
     count = 0
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.bind(("127.0.0.1", PORT))
         pending = collections.deque()
         dropped_match = False
-        with subprocess.Popen(command + [mode]) as peer:
+        with subprocess.Popen(command + [mode, *guest]) as peer:
             try:
                 while peer.poll() is None:
                     now = time.monotonic()
@@ -93,4 +93,4 @@ def loopback(command, mode):
 if __name__ == "__main__":
     routing()
     lobbies()
-    loopback(sys.argv[1:3], sys.argv[3] if len(sys.argv) > 3 else "--relay")
+    loopback(sys.argv[1:3], *sys.argv[3:])

@@ -6,7 +6,8 @@
 static bool load_level(World *w, const char *name) {
     Level nl;
     if (w->loaded) memcpy(w->dac.pal6, w->lv.pal6, sizeof w->dac.pal6); /* (as the colour cycles left it) */
-    if (!name || !level_load(&nl, w->assets, name, &w->dac)) {
+    if (!name || !(w->ent->local ? crossplay_level(&nl, w->assets, name, &w->dac)
+                                 : level_load(&nl, w->assets, name, &w->dac))) {
         logw("cannot load level %s", name ? name : "?");
         return false;
     }
@@ -205,12 +206,13 @@ const char *world_level_title(const World *w, int level) {
         label[i] = 0;
         return label;
     }
-    u32 tab = (u32)exe_i32(w->ent, 0x432000u + (u32)w->game.language * 4);
-    u32 str = (u32)exe_i32(w->ent, tab + (u32)level * 4);
+    const EntityTables *source = w->ent->local ? w->ent->local : w->ent;
+    u32 tab = (u32)exe_i32(source, 0x432000u + (u32)w->game.language * 4);
+    u32 str = (u32)exe_i32(source, tab + (u32)level * 4);
     static char buf[64];
     int i = 0;
     for (; i < 63; i++) {
-        u8 c = exe_u8(w->ent, str + (u32)i);
+        u8 c = exe_u8(source, str + (u32)i);
         if (!c) break;
         buf[i] = (char)c;
     }
@@ -655,7 +657,7 @@ static void draw_player(World *w, Player *p) {
     }
     if (lv == 0x19 || lv == 0x1a) list = 0;
     int frame = p->anim.frame;
-    if (w->ent->cartridge && lv == 27 && p->anim.bank == (p->character ? 181 : 31)) {
+    if (rom_only(w->assets) && lv == 27 && p->anim.bank == (p->character ? 181 : 31)) {
         /* The PAL run-up poses have an empty hand. Draw the horizontal
          * spear behind it until the throw spawns the projectile. Frames
          * 8 and 9 are the stationary ready and aiming poses. */
@@ -701,7 +703,8 @@ void world_frame_draw(World *w) {
             draw_add(&w->draw, 0, e->x, y - 10, frame, bank);
             frame = e->v4c;
         } else if ((bank & 0xffff) == 0x34 && frame >= 10 && frame <= 0x13) {
-            int dx = w->ent->romanBodyDx[frame - 10], dy = w->ent->romanBodyDy[frame - 10];
+            const EntityTables *graphics = w->ent->local ? w->ent->local : w->ent;
+            int dx = graphics->romanBodyDx[frame - 10], dy = graphics->romanBodyDy[frame - 10];
             draw_add(&w->draw, e->depth, e->x + (e->mirror ? -dx : dx), y - 10 + dy, frame, bank);
             frame = e->v4c;
         }

@@ -79,6 +79,7 @@ add_library(aocore STATIC
   src/olympics.c
   src/rugby.c
   src/world.c
+  src/crossplay.c
   src/practice.c
   src/drawlist.c
   src/hud.c
@@ -141,6 +142,22 @@ if(BUILD_TESTING)
         set_tests_properties("peer_${data}" "relay_${data}" "lobby_${data}" PROPERTIES RESOURCE_LOCK coop_port TIMEOUT 25 ENVIRONMENT "AO_PC_DATA=")
       endif()
     endforeach()
+    if(EXISTS "${ASTERIX_TEST_DATA}" AND EXISTS "${ASTERIX_TEST_ROM}")
+      add_test(NAME mixed_public COMMAND "${Python3_EXECUTABLE}" -B
+               "${CMAKE_CURRENT_SOURCE_DIR}/tests/relay.py" "$<TARGET_FILE:peer_test>"
+               "${ASTERIX_TEST_DATA}" --public "${ASTERIX_TEST_ROM}")
+      add_test(NAME mixed_private COMMAND "${Python3_EXECUTABLE}" -B
+               "${CMAKE_CURRENT_SOURCE_DIR}/tests/relay.py" "$<TARGET_FILE:peer_test>"
+               "${ASTERIX_TEST_ROM}" --relay "${ASTERIX_TEST_DATA}")
+      set_tests_properties(mixed_public mixed_private PROPERTIES RESOURCE_LOCK coop_port TIMEOUT 25 ENVIRONMENT "AO_PC_DATA=")
+    endif()
+  endif()
+  if(EXISTS "${ASTERIX_TEST_DATA}" AND EXISTS "${ASTERIX_TEST_ROM}")
+    add_executable(crossplay_test tests/crossplay.c)
+    target_link_libraries(crossplay_test PRIVATE aofront)
+    add_test(NAME crossplay COMMAND crossplay_test "${ASTERIX_TEST_DATA}" "${ASTERIX_TEST_ROM}")
+    add_test(NAME crossplay_paired COMMAND crossplay_test "${ASTERIX_TEST_ROM}" "${ASTERIX_TEST_ROM}" "${ASTERIX_TEST_DATA}")
+    set_tests_properties(crossplay crossplay_paired PROPERTIES ENVIRONMENT "AO_PC_DATA=")
   endif()
   if(EXISTS "${ASTERIX_TEST_DATA}" OR EXISTS "${ASTERIX_TEST_ROM}")
     add_executable(campaign tests/campaign.c)

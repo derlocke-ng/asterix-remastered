@@ -32,9 +32,10 @@ typedef struct {
     u32 f6, hp, score, f9;
 } EntityType;
 
-typedef struct {
+typedef struct EntityTables {
     bool loaded;
     bool cartridge;
+    struct EntityTables *local; /* Original render tables during mixed-edition play. */
     EntityType types[ENT_MAX_TYPES];
     int numTypes;
     u16 *animScripts[ENT_MAX_ANIMS]; /* malloc'd copies, terminated by 0xFFFF/0xFFFE */
@@ -92,6 +93,9 @@ typedef struct {
     SprBank player;
     bool drawSpawnPlayer;
 } LevelEntities;
+
+void crossplay_spawns(LevelEntities *le, int level, bool fromRom);
+bool crossplay_level(Level *level, const Assets *assets, const char *name, const BasePalette *base);
 
 bool entity_tables_load(EntityTables *t, const Assets *a);
 

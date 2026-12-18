@@ -284,6 +284,19 @@ static void check_damage(int hero) {
     }
 }
 
+static void check_village_scroll(Framebuffer *f) {
+    /* A 37px camera step must shift actual ground pixels the same amount.
+     * Use a non-tile-aligned step and include the wrap at the map edge. */
+    fb_clear(f, 0);
+    render_parallax_layer(f, &w.lv, &w.lv.fg, false, 442, 32, -1);
+    u32 start = screen_hash(f, 0, 164, f->w - 37, 36);
+    u32 shifted = screen_hash(f, 37, 164, f->w - 37, 36);
+    CHECK(start != shifted);
+    fb_clear(f, 0);
+    render_parallax_layer(f, &w.lv, &w.lv.fg, false, 479, 32, -1);
+    CHECK(shifted == screen_hash(f, 0, 164, f->w - 37, 36));
+}
+
 int main(int argc, char **argv) {
     Assets a;
     BasePalette pal;
@@ -326,6 +339,15 @@ int main(int argc, char **argv) {
             int level = practice_levels[i];
             CHECK(practice_start(&w, level, 1, hero));
             CHECK(w.game.level == level && world_player(&w)->character == hero);
+            if (level == 0) {
+                check_village_scroll(&f);
+                /* The walkable ground must scroll one pixel per camera
+                 * pixel. The four distant bands have distinct speeds. */
+                for (int row = 0; row < 32; row++) {
+                    CHECK(w.lv.fg.speed[row] == 0x100);
+                    CHECK(w.lv.bg.speed[row] == (row < 10 ? 0x40 : row < 14 ? 0x64 : row < 30 ? 0x80 : 0x140));
+                }
+            }
             if (level == 3) CHECK(w.lv.bg.forceBlend == 1);
             int start = world_player(&w)->x;
             for (int j = 0; j < 175; j++) {

@@ -78,19 +78,24 @@ After selecting a game, choose **Find game** for public co-op or cycle
 **1P / Solo** for local play, private invites and LAN games.
 
 - **Public lobbies** — Choose **Open lobby** to host as Obelix or click a
-  waiting game to join as Asterix. The list shows games with the same build
-  and game files. Anyone with a matching copy can join a public lobby.
+  waiting game to join as Asterix. Anyone with the same app version can
+  see and join your lobby, including players on the other edition.
 - **Local co-op** — Use two gamepads or combine touch or keyboard with one gamepad.
   With one pad, it controls player two. For a shared keyboard, player two moves
   with I J K L, runs with U, jumps with O and punches with P.
 - **Online host and Online join** — Click **Invite** and share the copied code
   privately. Your friend selects **Online join** and pastes it. Both players
-  launch with the same build and game files. The default relay is
+  launch with the same app version. The default relay is
   `asterix.kiwi-network.eu`. To [host your own with Docker or Podman](docs/online.md#run-a-relay),
   enter its hostname or IPv4 address before creating the invite.
 - **LAN host and LAN join** — On a trusted private network, enter the host's
   local IPv4 address on both devices. Direct UDP 29296 has no authentication
   or encryption. Keep that port private.
+
+PC and European SNES players can play together in public, private and LAN
+games. Mixed sessions use shared SNES rules for movement, enemies and
+collisions. Each player uses their own graphics, HUD and sound. Game files
+stay on each device. See [online play](docs/online.md) for details.
 
 In network games the host plays Obelix and the guest plays Asterix. Esc leaves
 the session. The camera and exits follow player one. Crossing, the stadium,

@@ -61,7 +61,7 @@ static void draw_cmds(const View *v, Framebuffer *fb, const World *w, int list, 
         const SprBank *b = slot_bank(v, w, c->bank);
         if (!b) continue;
         int frame = c->frame;
-        if (w->ent->cartridge && (c->bank & 0xffff) == 51 && (unsigned)frame < 5) {
+        if (rom_only(w->assets) && (c->bank & 0xffff) == 51 && (unsigned)frame < 5) {
             /* The PAL game updates one shared coin tile every eight frames.
              * Drive it from level time so late spawns and rewinds stay in sync. */
             uint64_t palFrames = (uint64_t)w->levelTick * DOS_PIT_DIVISOR * 2 * 50007 /

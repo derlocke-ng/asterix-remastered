@@ -1,17 +1,15 @@
-## Public co-op lobbies
+## Village scrolling and PC + SNES co-op
 
-- **Find game** shows open seats for your version and game files. Choose a
-  lobby to join as Asterix. The list refreshes automatically.
-- **Open lobby** lets anyone with a matching copy join you. You play as
-  Obelix. Press Esc or the pause button to leave.
-- **Private invitations** still use Online host and Online join. These rooms
-  never appear in the public list.
-- **Self-hosting** — [Update your relay](https://github.com/derlocke-ng/asterix-remastered/blob/v0.2.6/docs/online.md#run-a-relay)
-  to support public games on the same UDP port 29297. Older private clients
-  can continue playing with each other.
-
-Players only need their platform download. The Linux AMD64 and ARM64
-relay archives are for server operators.
+- **SNES scrolling** now follows the cartridge’s scroll tables. The path in
+  the Village moves under your feet again, and the trees and distant scenery
+  move at their own speeds. This applies in solo and co-op play.
+- **Play together across editions.** Update both devices to v0.2.7. Each player
+  selects their own PC game or European SNES cartridge. Choose **Find game**
+  and **Open lobby** on one device, then select that lobby on the other.
+  Private invites and LAN games support the same combinations.
+- Mixed sessions use shared SNES gameplay rules. Each player keeps their local
+  graphics, HUD and sound. No game files are exchanged. Existing v0.2.6 relays
+  already support this update.
 
 **Updating Android from v0.2.0 or later?** Install **Asterix-Obelix-Android.apk**
 over the current app and choose **Update** to keep your saves and settings.

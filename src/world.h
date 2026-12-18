@@ -99,6 +99,7 @@ void world_free(World *w);
 /* level_main_loop start: load game.nextLevel, place the player (respawn
  * point or the level start), camera on target, initial entities. */
 bool world_start_level(World *w);
+bool world_crossplay(World *w);
 
 /* The level's name as the level card shows it (in the game's language) */
 const char *world_level_title(const World *w, int level);

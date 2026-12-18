@@ -42,7 +42,11 @@ available, paired cartridge campaign and save checks. Add
 `-DASTERIX_LOOPBACK_TESTS=ON` to test direct co-op, private invites and public
 matching with Python 3 on loopback UDP ports 29296 and 29297. Public tests
 drop the first pairing response and compare both players' state for 600 frames.
-See [online play](online.md) for hosting.
+With both media paths, the crossplay tests compare PC and paired installations
+against standalone SNES. They compare collision maps, spawns, linked actors,
+timers and up to 900 frames per stage with each lead character. The optional
+UDP tests also pair a PC host with a SNES guest and reverse roles for a
+private invite. See [online play](online.md) for hosting.
 The client uses the unmodified monocypher.c and monocypher.h from
 [Monocypher 4.0.3](https://monocypher.org/download/), under CC0-1.0.
 The Python relay uses the standard library.

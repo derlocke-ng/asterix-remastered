@@ -320,6 +320,10 @@ bool anim_poke(EntityTables *t, u32 va, u16 value) {
 }
 
 void entity_tables_free(EntityTables *t) {
+    if (t->local) {
+        entity_tables_free(t->local);
+        free(t->local);
+    }
     for (int i = 0; i < t->numAnims; i++) free(t->animScripts[i]);
     for (int c = 0; c < 2; c++)
         for (int i = 0; i < t->numPlayerAnims[c]; i++) free(t->playerAnim[c][i]);
@@ -402,11 +406,17 @@ static void sen_fixups(LevelEntities *le, const EntityTables *t, int level) {
         a->difficulty = 0; /* (the EXE writes the facing as a word) */
     }
     /* FUN_0040c07a: BONUS23's records get their types from a table in the EXE */
-    if (level == 0x24 && !t->cartridge)
+    const EntityTables *source = t->local ? t->local : t;
+    if (level == 0x24 && !source->cartridge)
         for (int i = 0; i < n; i++) {
-            r[i].type = exe_u16(t, 0x42c7c8u + (u32)i * 2);
+            r[i].type = exe_u16(source, 0x42c7c8u + (u32)i * 2);
             if (r[i].type == 0x3f) r[i].difficulty = 2;
         }
+    if (t->local) {
+        crossplay_spawns(le, level, source->cartridge);
+        r = le->sen;
+        n = le->numSen;
+    }
     /* FUN_0040c0b8: what there is to collect (for the tally after the level) */
     le->totalCoins = le->totalStars = le->totalItems = 0;
     for (int i = 0; i < n; i++) {
@@ -426,13 +436,14 @@ bool level_entities_load(LevelEntities *le, const EntityTables *t, const Assets 
     memset(le, 0, sizeof *le);
     if (!t->loaded) return false;
     int li = lv->exeIndex < 0 ? 0 : (lv->exeIndex > 49 ? 49 : lv->exeIndex);
-    bool spd = t->levelSpd[li] != 0;
+    const EntityTables *graphics = t->local ? t->local : t;
+    bool spd = graphics->levelSpd[li] != 0;
     le->depth = t->levelDepth[li];
     for (int i = 0; i < t->numBanks; i++) {
         if (rom_only(a)) {rom_object_bank(&le->banks[i],a->rom,50+i);continue;}
         char name[16];
-        snprintf(name, sizeof name, "%s", t->bankFile[i]);
-        if (spd && t->bankHasSpd[i]) {
+        snprintf(name, sizeof name, "%s", graphics->bankFile[i]);
+        if (spd && graphics->bankHasSpd[i]) {
             size_t l = strlen(name);
             if (l > 0) name[l - 1] = 'D';
         }
@@ -442,7 +453,7 @@ bool level_entities_load(LevelEntities *le, const EntityTables *t, const Assets 
     sen_fixups(le, t, lv->exeIndex);
     le->spawnX = t->levelSpawn[li][0];
     le->spawnY = t->levelSpawn[li][1];
-    spr_load(&le->player, a, t->playerBank[1]);
+    spr_load(&le->player, a, graphics->playerBank[1]);
     le->drawSpawnPlayer = true;
     return true;
 }

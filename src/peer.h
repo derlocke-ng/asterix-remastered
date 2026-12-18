@@ -15,7 +15,7 @@ bool peer_invite(char out[INVITE_CAP], const char *address);
 bool peer_valid_address(const char *text, bool relay);
 
 /* Public lobbies are opt-in. The browser only requests matches for this
- * build and media. These short-lived identifiers are not private invites. */
+ * build. These short-lived identifiers are not private invites. */
 enum { LOBBY_ROWS = 4, LOBBY_ID = 8 };
 typedef struct {
     u8 id[LOBBY_ID];
@@ -27,8 +27,7 @@ typedef struct {
     const char *status;
 } LobbyPage;
 typedef struct LobbyBrowser LobbyBrowser;
-u32 peer_media(const Assets *assets, const EntityTables *tables);
-LobbyBrowser *lobby_find(const char *server, u32 media);
+LobbyBrowser *lobby_find(const char *server);
 void lobby_refresh(LobbyBrowser *browser, int page);
 const LobbyPage *lobby_poll(LobbyBrowser *browser);
 void lobby_close(LobbyBrowser *browser);
@@ -38,7 +37,7 @@ Peer *peer_public(const char *server, const u8 *joinId, const World *w);
  * The wire format contains only version/media checks, timing and controls. */
 Peer *peer_open(const char *address, bool host, const World *w);
 void peer_close(Peer *peer);
-int peer_step(Peer *peer, const World *w, u16 local, u16 *first, u16 *second);
+int peer_step(Peer *peer, World *w, u16 local, u16 *first, u16 *second);
 const char *peer_status(const Peer *peer);
 u32 peer_digest(const World *w);
 #endif

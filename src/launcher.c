@@ -186,8 +186,6 @@ typedef struct {
     const char *notice;
     LobbyBrowser *browser;
     LobbyPage games;
-    u32 media;
-    SaveSource edition;
     char path[sizeof(((Preferences *)0)->path)];
     const char *error;
 } Launcher;
@@ -217,8 +215,6 @@ static void check_path(Launcher *l) {
         (rom_only(&assets) || assets_exists(&assets, "VILLAGE.TET")) && base_palette_load(&base, &assets) &&
         entity_tables_load(&tables, &assets)) {
         l->kind = assets.rom ? SNES : PC;
-        l->media = peer_media(&assets, &tables);
-        l->edition = save_source(&assets);
         l->slot = save_latest(save_source(&assets));
         if (assets.rom) prefs_path(l->prefs->pc, assets.companion);
     } else {
@@ -505,8 +501,8 @@ static void game_page(Launcher *l) {
         info = "Select Change file to use another copy";
     }
     if (net_field(l))
-        info = l->notice ? l->notice : online(l) ? "Use the same game files and version. UDP 29297."
-                                                : "Use matching game data. Esc leaves the session.";
+        info = l->notice ? l->notice : online(l) ? "PC + SNES. Use the same app version. UDP 29297."
+                                                : "PC + SNES. Use the same app version. Esc to leave.";
     else if (ready(l) && l->prefs->practice.coop)
         info = "P2 uses a gamepad or IJKL + U / O / P";
     label(HEADING, 230, 336, WHITE, title);
@@ -526,9 +522,7 @@ static void lobby_page(Launcher *l) {
     if (l->focus >= JOIN_LOBBY + g->count && l->focus < LOBBY_END)
         l->focus = g->count ? JOIN_LOBBY : REFRESH_GAMES;
     char text[96];
-    const char *edition = l->edition == SAVE_ROM ? "SNES" : l->edition == SAVE_PAIRED ? "SNES + PC" : "PC";
-    snprintf(text, sizeof text, "Public lobbies  /  %s", edition);
-    label(HEADING, 48, 286, GOLD, text);
+    label(HEADING, 48, 286, GOLD, "Public lobbies  /  PC + SNES");
     const char *server = l->prefs->relay;
     label(SMALL, 48, 317, MUTED, text_width(SMALL, server) < 510 ? server : "Custom relay");
     button(804, 273, 148, 48, "Refresh", highlight(l, REFRESH_GAMES), false, false);
@@ -541,7 +535,7 @@ static void lobby_page(Launcher *l) {
     if (g->status) {
         panel(48, 348, 904, 176, 12, CARD);
         centered(BODY, 500, 416, WHITE, g->status);
-        centered(SMALL, 500, 454, MUTED, "Only games with matching files and version appear here.");
+        centered(SMALL, 500, 454, MUTED, "PC and SNES players can join with the same app version.");
     }
     for (int i = 0; i < g->count; i++) {
         const LobbyRow *r = &g->row[i];
@@ -559,7 +553,7 @@ static void lobby_page(Launcher *l) {
     }
     rect(0, 560, 1000, 80, NAVY);
     button(48, 575, 130, 50, "Back", highlight(l, LOBBY_BACK), false, false);
-    label(SMALL, 206, 591, WHITE, "Host as Obelix. Anyone with matching files can join.");
+    label(SMALL, 206, 591, WHITE, "Host as Obelix. PC and SNES players can join.");
     label(SMALL, 206, 612, MUTED, "For friends only, use Online host on the Game tab.");
     button(733, 575, 219, 50, "Open lobby", highlight(l, OPEN_LOBBY), true, false);
 }
@@ -970,7 +964,7 @@ static int activate(Launcher *l, int id, int x) {
     }
     if (id == EXIT_BUTTON) return l->paused ? PLAY_GAME : CLOSE;
     if (id == FIND_GAME && ready(l) && !l->paused) {
-        l->browser = lobby_find(l->prefs->relay, l->media);
+        l->browser = lobby_find(l->prefs->relay);
         if (!l->browser) {
             l->prefs->network = ONLINE_HOST;
             l->prefs->practice.coop = false;

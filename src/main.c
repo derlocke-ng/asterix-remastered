@@ -67,7 +67,7 @@ static void usage(void) {
          "  --filter STYLE   sharp, smooth, scale3x, sprites (F4 to switch)\n"
          "  --behavior MODE  auto (gamepad SNES, keyboard DOS), snes or dos\n"
          "  --host IP        direct co-op on local IPv4 address (UDP 29296)\n"
-         "  --join IP        join host on a trusted network, matching media and --level\n"
+         "  --join IP        join host on a trusted network, same version and --level\n"
          "  --coop           shared-screen co-op, keyboard + pad or two pads\n"
          "  --pc-data PATH   supply PC support files for native SNES levels\n"
          "  --disc PATH      open a file directly, like dropping it on the executable\n"
@@ -917,6 +917,7 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
             if (!g_play && !opt.frames) level_tick(lv, tick++);
         }
 
+        if (link && !g_w.loaded) break;
         audio_update(audio, prefs, &ui, g_w.game.level);
         view_render(&g_view, &video.fb, &g_w, &flags, g_play, g_difficulty);
         video_present(&video, lv->palette, true);

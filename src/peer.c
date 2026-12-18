@@ -40,7 +40,8 @@ struct Peer {
     Handle fd;
     struct sockaddr_in remote;
     bool host, paired, sampled, failed;
-    u32 tick, session, other, config;
+    u32 tick, session, other, config, fileHash;
+    u8 edition, otherEdition;
     u8 local[SLOTS], remoteInput[SLOTS];
     bool received[SLOTS];
     u32 digests[SLOTS];
@@ -213,12 +214,24 @@ u32 peer_digest(const World *w) {
 #undef MIX
     return hash;
 }
-u32 peer_media(const Assets *a, const EntityTables *tables) {
-    u32 sum = crc32(0, (const u8 *)AO_VERSION, sizeof AO_VERSION);
+/* Discovery is by release. Peers negotiate the rules inside the room,
+ * so the relay never needs to know either edition. */
+static u32 lobby_code(void) {
+    return crc32(0, (const u8 *)AO_VERSION, sizeof AO_VERSION);
+}
+
+static void configure(Peer *p, const World *w) {
+    const Assets *a = w->assets;
+    const EntityTables *tables = w->ent;
+    p->edition = !a->rom ? 1 : rom_only(a) ? 2 : 3;
+    u8 settings[] = {(u8)w->lv.exeIndex, (u8)w->difficulty, (u8)w->game.character,
+                     (u8)w->fbW, (u8)(w->fbW >> 8), (u8)w->fbH, (u8)(w->fbH >> 8)};
+    p->config = crc32(lobby_code(), settings, sizeof settings);
+    u32 sum = 0;
     if (a->rom) sum = crc32(sum, a->rom, CARTRIDGE_SIZE);
     if (a->haveEpf) sum = crc32(sum, a->epf.data, (uInt)a->epf.size);
     if (tables->exeData) sum = crc32(sum, tables->exeData, (uInt)tables->exeDataSize);
-    return sum;
+    p->fileHash = sum;
 }
 static void send_control(Peer *p, const u8 *msg) {
     sendto(p->fd, (const char *)msg, SEALED, 0, (const struct sockaddr *)&p->remote, sizeof p->remote);
@@ -289,7 +302,7 @@ Peer *peer_open(const char *addr, bool host, const World *w) {
         peer_close(p);
         return NULL;
     }
-    p->config = peer_media(w->assets, w->ent) ^ peer_digest(w);
+    configure(p, w);
     return p;
 }
 /* AOL1 and AOR1 share the port and fixed packet size. Directory replies
@@ -336,12 +349,12 @@ void lobby_close(LobbyBrowser *b) {
     if (b && !SDL_CompareAndSwapAtomicInt(&b->state, RESOLVING, ABANDONED)) free_browser(b);
 }
 
-LobbyBrowser *lobby_find(const char *server, u32 media) {
+LobbyBrowser *lobby_find(const char *server) {
     if (!peer_valid_server(server)) return NULL;
     LobbyBrowser *b = xcalloc(1, sizeof *b);
     SDL_strlcpy(b->server, server, sizeof b->server);
     memcpy(b->request, "AOL1?", 5);
-    put32(b->request + 5, media);
+    put32(b->request + 5, lobby_code());
     b->results.status = "Looking for games...";
     SDL_Thread *thread = SDL_CreateThread(resolve_browser, "Relay lookup", b);
     if (!thread) {
@@ -409,10 +422,9 @@ const LobbyPage *lobby_poll(LobbyBrowser *b) {
 Peer *peer_public(const char *server, const u8 *joinId, const World *w) {
     Peer *p = open_socket(server, !joinId, true);
     if (!p) return NULL;
-    u32 media = peer_media(w->assets, w->ent);
-    p->config = media ^ peer_digest(w);
+    configure(p, w);
     memcpy(p->request, joinId ? "AOL1J" : "AOL1H", 5);
-    put32(p->request + 5, media);
+    put32(p->request + 5, lobby_code());
     if (joinId) memcpy(p->request + 9, joinId, LOBBY_ID);
     if ((!joinId && !random_bytes(p->request + 9, LOBBY_ID)) ||
         !random_bytes(p->privateKey, 32) || !random_bytes(p->prefix, 16)) {
@@ -485,6 +497,7 @@ static void transmit(Peer *p, uint64_t now) {
     put32(msg + 16, p->tick);
     put32(msg + 20, p->digests[p->tick % SLOTS]);
     msg[24] = p->host;
+    msg[25] = p->edition;
     for (int k = 0; k < HISTORY; k++)
         msg[HEADER + k] = p->local[(p->tick + DELAY - k) % SLOTS];
     u8 packet[SEALED];
@@ -493,7 +506,7 @@ static void transmit(Peer *p, uint64_t now) {
            (const struct sockaddr *)&p->remote, sizeof p->remote);
     p->lastSent = now;
 }
-static void receive(Peer *p, uint64_t now) {
+static void receive(Peer *p, World *w, uint64_t now) {
     for (int i = 0; i < 32; i++) {
         u8 packet[SEALED + 1], plain[PACKET_SIZE];
         struct sockaddr_in src = {0};
@@ -511,14 +524,28 @@ static void receive(Peer *p, uint64_t now) {
         if (!sender || (p->other && p->other != sender) || (echo && echo != p->session)) continue;
         if (frame > p->tick + DELAY + 1 || p->tick > frame + DELAY + 1) continue;
         if (rd32le(msg + 12) != p->config) {
-            p->status = "Version, game or stage mismatch";
+            p->status = "Version or game settings mismatch";
             p->failed = true;
             return;
         }
         /* Delayed datagrams from a previous pairing cannot refresh the
          * timeout or overwrite inputs that have already been consumed. */
         if (p->paired && (!echo || frame + DELAY < p->tick)) continue;
+        if (!msg[25] || msg[25] > 3 || (p->other && msg[25] != p->otherEdition)) continue;
         if (!p->other) {
+            p->otherEdition = msg[25];
+            if (p->otherEdition != p->edition) {
+                if (!world_crossplay(w)) {
+                    p->status = "Could not load shared co-op rules";
+                    p->failed = true;
+                    return;
+                }
+                /* Both clients rebuild frame zero before acknowledging
+                 * the other session. Ignore unacknowledged digests. */
+                p->fileHash = 0;
+                p->digests[0] = peer_digest(w);
+                SDL_Log("Co-op: mixed editions, shared SNES rules");
+            }
             p->other = sender;
             p->remote = src;
             p->lastSent = 0;
@@ -545,7 +572,7 @@ static void receive(Peer *p, uint64_t now) {
 const char *peer_status(const Peer *p) {
     return p->status;
 }
-int peer_step(Peer *p, const World *w, u16 local, u16 *first, u16 *second) {
+int peer_step(Peer *p, World *w, u16 local, u16 *first, u16 *second) {
     uint64_t now = SDL_GetTicks();
     if (p->finding) {
         int status = match_public(p, now);
@@ -553,12 +580,12 @@ int peer_step(Peer *p, const World *w, u16 local, u16 *first, u16 *second) {
     }
     u32 i = p->tick % SLOTS;
     if (!p->sampled) {
-        p->digests[i] = peer_digest(w);
+        p->digests[i] = peer_digest(w) ^ p->fileHash;
         p->local[(p->tick + DELAY) % SLOTS] = local & 127;
         p->sampled = true;
         p->lastSent = 0;
     }
-    receive(p, now);
+    receive(p, w, now);
     if (!p->lastSent || now - p->lastSent >= (p->paired ? 12 : 150)) transmit(p, now);
     if (p->failed) return -1;
     if (now - p->lastRecv > (p->paired || p->request[0] ? 10000 : 60000)) {

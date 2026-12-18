@@ -284,6 +284,44 @@ static bool standalone_spawns(Level *lv, const u8 *rom, const u8 *cfg) {
     return true;
 }
 
+/* A $ffff TET speed selects a scanline profile. The PAL level descriptor
+ * points to a bank $80 scroll routine, not directly to the profiles. Read
+ * its two immediate pointer loads as data. Each run covers whole 8px rows. */
+static bool scroll_rows(Blob *dst, const u8 *rom, const u8 *setup, int channel) {
+    if (setup[0] != 0xa9 || setup[6] != 0xa9 || setup[12] != 0xa2 ||
+        rd16le(setup + 13) != channel || setup[19] != 0x20)
+        return false;
+    size_t off = (rd16le(setup + 1) & 0x7fff) | ((setup[7] & 0x7f) << 15);
+    u8 rows[2 * PARALLAX_ROWS];
+    int n = 0;
+    while (off + 2 <= CARTRIDGE_SIZE) {
+        int lines = rd16le(rom + off);
+        if (!lines) {
+            if (n != 32 && n != 64) return false;
+            dst->size = (size_t)n * 2;
+            dst->data = xmalloc(dst->size);
+            memcpy(dst->data, rows, dst->size);
+            return true;
+        }
+        if (off + 4 > CARTRIDGE_SIZE || lines % 8 || n + lines / 8 > PARALLAX_ROWS) return false;
+        for (int i = 0; i < lines / 8; i++) put_word(rows + 2 * n++, rd16le(rom + off + 2));
+        off += 4;
+    }
+    return false;
+}
+
+static bool scroll_profiles(Level *lv, const u8 *rom, const u8 *cfg) {
+    if (lv->tet.size < 8) return false;
+    size_t setup = rd16le(cfg + 62) & 0x7fff;
+    /* Crossing wraps the shared horizontal setup with a waterline effect. */
+    if (rom[setup] == 0x22 && rom[setup + 3] == 0x80) setup = rd16le(rom + setup + 1) & 0x7fff;
+    if (rd16le(lv->tet.data + 4) == 0xffff && !scroll_rows(&lv->hdf, rom, rom + setup, 0))
+        return false;
+    if (rd16le(lv->tet.data) == 0xffff && !scroll_rows(&lv->hda, rom, rom + setup + 22, 0x61))
+        return false;
+    return true;
+}
+
 /* Graphics, collision, palette, cycling and spawn data for the unmodified
  * European LoROM. No fallback to EPF files, even for the short bonus maps. */
 bool cartridge_standalone_level(Level *lv, const u8 *rom) {
@@ -309,6 +347,7 @@ bool cartridge_standalone_level(Level *lv, const u8 *rom) {
         } else if (!replace(layers[i], src))
             return false;
     }
+    if (!scroll_profiles(lv, rom, cfg)) return false;
     size_t cyc = pointer(cfg + 56);
     if (cyc > CARTRIDGE_SIZE - 2) return false;
     size_t end = cyc + 2;

@@ -11,6 +11,8 @@
         if (!(x)) die("peer.c:%d: %s", __LINE__, #x);                                                        \
     } while (0)
 typedef struct {
+    Assets assets;
+    BasePalette pal;
     EntityTables tables;
     World world;
     Peer *link;
@@ -25,29 +27,28 @@ static u16 keys(int player, int frame) {
     return IN_RIGHT | (frame % 35 < 12 ? IN_ATTACK : IN_RUN);
 }
 int main(int argc, char **argv) {
-    CHECK((argc == 2 || argc == 3) && SDL_Init(0));
+    CHECK((argc >= 2 && argc <= 4) && SDL_Init(0));
     char invite[INVITE_CAP];
     const char *address = "127.0.0.1";
-    bool publicLobby = argc == 3 && !strcmp(argv[2], "--public");
-    if (argc == 3 && !publicLobby) {
+    bool publicLobby = argc >= 3 && !strcmp(argv[2], "--public");
+    if (argc >= 3 && !publicLobby) {
         CHECK(!strcmp(argv[2], "--relay") && peer_invite(invite, "localhost"));
         CHECK(peer_valid_address(invite, true) && !peer_valid_address(invite, false));
         address = invite;
     }
-    Assets a;
-    BasePalette pal;
-    CHECK(assets_open(&a, argv[1]) && base_palette_load(&pal, &a));
     for (int i = 0; i < 2; i++) {
         Side *s = &sides[i];
-        CHECK(entity_tables_load(&s->tables, &a));
-        CHECK(world_init(&s->world, &a, &pal, &s->tables, "VILLAGE", 320, 200, 1));
+        CHECK(assets_open(&s->assets, argv[i && argc == 4 ? 3 : 1]));
+        CHECK(base_palette_load(&s->pal, &s->assets));
+        CHECK(entity_tables_load(&s->tables, &s->assets));
+        CHECK(world_init(&s->world, &s->assets, &s->pal, &s->tables, "VILLAGE", 320, 200, 1));
         world_join(&s->world);
         if (!publicLobby)
             s->link = peer_open(address, !i, &s->world);
         else if (!i)
             s->link = peer_public("localhost", NULL, &s->world);
         else {
-            LobbyBrowser *browser = lobby_find("localhost", peer_media(&a, &s->tables));
+            LobbyBrowser *browser = lobby_find("localhost");
             CHECK(browser);
             uint64_t until = SDL_GetTicks() + 5000;
             const LobbyPage *page;
@@ -83,16 +84,17 @@ int main(int argc, char **argv) {
             CHECK(!practice_step(&s->world, &settings, first, NULL));
         } while (s->world.drawPending);
         s->digest[s->frame++] = peer_digest(&s->world);
-        if (argc == 3 && i == 0) SDL_Delay(6);
+        if (argc >= 3 && i == 0) SDL_Delay(6);
     }
     CHECK(!memcmp(sides[0].digest, sides[1].digest, sizeof sides[0].digest));
     CHECK(sides[0].world.ast.x != sides[0].world.player.x);
     for (int i = 0; i < 2; i++) {
+        CHECK((sides[i].tables.local != NULL) == (argc == 4));
         peer_close(sides[i].link);
         world_free(&sides[i].world);
         entity_tables_free(&sides[i].tables);
+        assets_close(&sides[i].assets);
     }
-    assets_close(&a);
     SDL_Quit();
     puts("600 co-op frames matched with separate movement, jump and attack inputs");
     return 0;
