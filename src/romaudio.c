@@ -328,7 +328,8 @@ void rom_audio_trigger(RomAudio *a, uint64_t sounds) {
         [FX_JUMP_A] = 0x24, [FX_SKID] = 0x32, [FX_THROW] = 0x2d, [FX_HURT_A] = 0x0c,
         [FX_FALL] = 0x13, [FX_BONUS] = 0x17, [FX_SAFE] = 0x2c, [FX_LIFE] = 0x11,
         [FX_STAR] = 0x10, [FX_JUMP_O] = 0x25, [FX_SWING] = 0x31, [FX_HIT] = 0x16,
-        [FX_HURT_O] = 0x0d, [FX_LAND] = 0x32, [FX_NAVIGATE] = 0x3a
+        [FX_HURT_O] = 0x0d, [FX_LAND] = 0x32, [FX_NAVIGATE] = 0x3a,
+        [FX_BARK] = 0x0e
     };
     for (unsigned i = 0; i < sizeof cues && sounds; i++, sounds >>= 1) {
         if (!(sounds & 1) || !cues[i]) continue;

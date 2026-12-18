@@ -99,6 +99,14 @@ The 60 Hz native screen clock drives the reconstructed forest chase and score
 counters. `game_level_ended` remains responsible for awarding points and lives.
 The launcher, practice menu, credits and some story layouts remain custom.
 
+The sprite directory at `0x9511` uses 16-byte entries. The first pointer
+locates the frame commands. A nonzero second pointer supplies a separate tile
+pool, shared by several sets of Roman poses. The original updates the coin
+tile in VRAM every eight PAL frames from five consecutive 32-byte tiles at
+`0x1795c3`. The native renderer derives this phase from level time so that
+rewind and newly spawned coins agree. The `rom_only` test checks all five
+faces and renders soldiers facing both ways through the gameplay draw list.
+
 ## PC opening and music
 
 The opening reads the six story pointers at `0x4343c3` and the flag positions
@@ -126,7 +134,10 @@ both use `io.github.derlockeng.asterix`.
 
 The `rom_audio` test runs without PC support files. It checks music on five screens
 and all stage selections, renders two minutes of Village through different buffer
-sizes, checks separate volume controls and exercises 19 sound events.
+sizes, checks separate volume controls and exercises 20 sound events.
+The PAL sound driver receives cue `0x3a` when moving between flags, `0x0e` on
+language confirmation and `0x3b` on the title menu. The bark comes from
+instrument 30. The test checks its duration separately from the chimes.
 
 `src/romaudio.c` reads the European cartridge’s RNC2 transfer blocks at file
 offsets `0x10cb10` and `0x70000`. It uses the instrument table, the common BRR

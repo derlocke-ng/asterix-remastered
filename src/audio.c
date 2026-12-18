@@ -113,6 +113,13 @@ const char *audio_track(Screen screen, int level) {
     }
 }
 
+void audio_menu(Audio *audio, Screen screen, UiKey action) {
+    if (action == UI_OK)
+        audio_trigger(audio, SOUND(screen == ROM_LANGUAGE ? FX_BARK : FX_MENU));
+    else if (action != UI_BACK)
+        audio_trigger(audio, SOUND(FX_NAVIGATE));
+}
+
 void audio_trigger(Audio *a, uint64_t sounds) {
     if (!a) return;
     if (a->cart) {

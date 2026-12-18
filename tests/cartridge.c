@@ -59,6 +59,66 @@ static u32 screen_hash(Framebuffer *f, int x, int y, int width, int height) {
     return hash;
 }
 
+/* Render the same two coins at different local animation phases. The
+ * cartridge updates one shared tile for every coin in the level. */
+static void check_coins(Framebuffer *f) {
+    const ViewLayers sprites = {.showEntities = true};
+    const int ticks[] = {0, 15, 29, 44, 58, 73};
+    const int opaque[] = {16, 36, 54, 52, 36, 16};
+    u32 faces[6];
+    draw_clear(&w.draw);
+    draw_add(&w.draw, 0, w.camX + 80, w.camY + 100, 0, 51);
+    draw_add(&w.draw, 0, w.camX + 120, w.camY + 100, 3, 51);
+    for (int i = 0; i < 6; i++) {
+        w.levelTick = ticks[i];
+        view_render(&view, f, &w, &sprites, true, 1);
+        faces[i] = screen_hash(f, 76, 88, 10, 8);
+        CHECK(faces[i] == screen_hash(f, 116, 88, 10, 8));
+        int pixels = 0;
+        for (int y = 88; y < 96; y++)
+            for (int x = 76; x < 86; x++) {
+                u8 c = f->px[y * f->w + x];
+                if (!c) continue;
+                CHECK(c > 192 && c < 208);
+                pixels++;
+            }
+        CHECK(pixels == opaque[i]);
+        if (i < 5)
+            for (int j = 0; j < i; j++)
+                CHECK(faces[i] != faces[j]);
+    }
+    CHECK(faces[5] == faces[0]);
+    w.levelTick = 0;
+    draw_clear(&w.draw);
+}
+
+static void check_soldiers(Framebuffer *f) {
+    const ViewLayers sprites = {.showEntities = true};
+    CHECK(practice_start(&w, 0, 1, 0));
+    for (int i = 0; i < ENT_SLOTS; i++) w.sim.e[i].type = -1;
+    /* Exercise the actual draw list, including its body and foot offsets. */
+    const int poses[][3] = {{52, 10, 0}, {52, 11, 1}, {52, 13, 2}, {52, 14, 3}, {52, 16, 4},
+                            {52, 17, 5}, {52, 19, 6}, {97, 0, 4}, {97, 1, 5}, {93, 4, 0}};
+    for (size_t i = 0; i < sizeof poses / sizeof poses[0]; i++) {
+        for (int flip = 0; flip < 2; flip++) {
+            w.sim.e[0] = (Entity){.type = 1, .x = w.camX + 200, .y = w.camY + 120, .mirror = flip,
+                                  .bank = poses[i][0], .frame = poses[i][1], .v4c = poses[i][2]};
+            draw_clear(&w.draw);
+            w.drawPending = true;
+            world_frame_draw(&w);
+            view_render(&view, f, &w, &sprites, true, 1);
+            int torso = 0, feet = 0;
+            for (int y = 56; y < 120; y++)
+                for (int x = 144; x < 256; x++)
+                    if (f->px[y * f->w + x]) {
+                        torso += y < 100;
+                        feet += y >= 112;
+                    }
+            CHECK(torso > 300 && feet > 20);
+        }
+    }
+}
+
 static void wait_for(Screen screen) {
     for (int i = 0; i < 3600 && ui.screen != screen; i++)
         CHECK(screens_tick(&ui) == UI_STAY);
@@ -145,6 +205,7 @@ int main(int argc, char **argv) {
     screens_init(&ui, &w);
     Framebuffer f;
     fb_init(&f, 320, 200);
+    check_coins(&f);
     check_opening(&f);
     screens_title(&ui);
     screens_render(&ui, &f);
@@ -189,6 +250,7 @@ int main(int argc, char **argv) {
             CHECK(pixels > 1000);
         }
     }
+    check_soldiers(&f);
     fb_free(&f);
     screens_free(&ui);
     view_free(&view);

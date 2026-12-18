@@ -361,10 +361,7 @@ static UiResult menu_key(Screens *s, SDL_Keycode key, Audio *audio) {
     case SDLK_Z: action = UI_OK; break;
     default: return UI_STAY;
     }
-    if (action == UI_OK)
-        audio_trigger(audio, SOUND(FX_MENU));
-    else if (action != UI_BACK)
-        audio_trigger(audio, SOUND(FX_NAVIGATE));
+    audio_menu(audio, s->screen, action);
     return screens_key(s, action);
 }
 

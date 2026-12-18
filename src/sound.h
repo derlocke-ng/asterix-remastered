@@ -25,7 +25,8 @@ enum {
     FX_HURT_O = 32 + 9,
     /* Extra cartridge cues live outside the three PC banks. */
     FX_LAND = 48,
-    FX_NAVIGATE = 49
+    FX_NAVIGATE = 49,
+    FX_BARK = 50
 };
 #define SOUND(id) (UINT64_C(1) << (id))
 

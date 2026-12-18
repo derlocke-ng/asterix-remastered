@@ -72,6 +72,23 @@ int main(int argc, char **argv) {
         if (fx[i] == FX_JUMP_A) memcpy(other, pcm, sizeof other);
         if (fx[i] == FX_JUMP_O) CHECK(memcmp(other, pcm, sizeof pcm));
     }
+    /* The language confirm uses the bark, while the D-pad and generic
+     * confirm use the two menu chimes. Check the key routing and decay. */
+    audio_menu(audio, ROM_LANGUAGE, UI_DOWN);
+    audio_mix(audio, &prefs, pcm, 2 * MIX_RATE);
+    CHECK(peak() > .001f);
+    memcpy(other, pcm, sizeof other);
+    audio_menu(audio, ROM_LANGUAGE, UI_OK);
+    audio_mix(audio, &prefs, pcm, 2 * MIX_RATE);
+    CHECK(peak() > .1f && memcmp(other, pcm, sizeof other));
+    int last = 0;
+    for (int i = 0; i < MIX_RATE; i++)
+        if (fabsf(pcm[2 * i]) > .002f) last = i;
+    CHECK(last > MIX_RATE * 12 / 100 && last < MIX_RATE * 16 / 100);
+    memcpy(other, pcm, sizeof other);
+    audio_menu(audio, TITLE, UI_OK);
+    audio_mix(audio, &prefs, pcm, 2 * MIX_RATE);
+    CHECK(peak() > .001f && memcmp(other, pcm, sizeof other));
     prefs.value[EFFECT_VOLUME] = 0;
     audio_trigger(audio, SOUND(FX_HIT) | SOUND(FX_STAR));
     audio_mix(audio, &prefs, pcm, 2 * MIX_RATE);
@@ -83,6 +100,6 @@ int main(int argc, char **argv) {
     audio_close(audio);
     assets_close(&a);
     SDL_Quit();
-    puts("ROM audio passed for 5 screens, 44 stage selections and 19 effect triggers");
+    puts("ROM audio passed for 5 screens, 44 stage selections and 20 effect triggers");
     return 0;
 }

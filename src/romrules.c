@@ -722,12 +722,8 @@ bool rom_rules(EntityTables *t) {
                                         -1, -1, 4, 4,  4,  4,  2, 2,  2, 2, -1, -1, -1, -1, -1, -1};
     for (size_t i = 0; i < sizeof boatTileFrame / sizeof(int); i++)
         t->boatTileFrame[i] = boatTileFrame[i];
-    static const int romanBodyDx[] = {0, 16, 0, 0, 16, 0, 0, 16, 0, 0};
-    for (size_t i = 0; i < sizeof romanBodyDx / sizeof(int); i++)
-        t->romanBodyDx[i] = romanBodyDx[i];
-    static const int romanBodyDy[] = {0, 2, 0, 0, 2, 0, 0, 2, 0, 0};
-    for (size_t i = 0; i < sizeof romanBodyDy / sizeof(int); i++)
-        t->romanBodyDy[i] = romanBodyDy[i];
+    /* The cartridge already positions the sword and spear lunges in the
+     * frame commands. Leave the additional PC body offsets at zero. */
     static const int bonusLevel[] = {29, -1, 31, 32, -1, 34, 35, 36, -1, 38, 39, 40, -1, 42, 43,
                                      44, -1, 46, 47, 48, -1, 30, -1, 32, -1, -1, -1, -1, -1};
     for (size_t i = 0; i < sizeof bonusLevel / sizeof(int); i++)

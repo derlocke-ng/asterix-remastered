@@ -4,14 +4,15 @@
 
 /* Palette slots are independent of the tile overlays. Player palettes
  * are the two 16-colour sets loaded into OBJ groups 6 and 7. */
+static const unsigned palettes[] = {0x17cb8d, 0x17cb6b, 0x17d2b9, 0x17da6d,
+                                    0x17d077, 0x17d275, 0x17dbbf + 2, 0x17cebd};
+
 void cartridge_palette(BasePalette *bp, const u8 *rom) {
     static const u8 ui[][3] = {{13, 19, 33},    {29, 46, 74},   {252, 246, 214}, {255, 199, 73},
                                {108, 223, 171}, {255, 111, 94}, {74, 96, 124}};
     memcpy(bp->actend8 + 3, ui, sizeof ui);
     for (size_t i = 3; i < 3 + sizeof ui; i++)
         bp->pal6[i] = bp->actend8[i] >> 2;
-    static const unsigned palettes[] = {0x17cb8d, 0x17cb6b, 0x17d20f,    0x17da6d,
-                                        0x17d077, 0x17d275, 0x17dbbf + 2, 0x17cebd};
     for (int k = 0; k <= 7; k++)
         for (int i = 0; i < 16; i++) {
             if (k == 7 && !i) continue;
@@ -183,6 +184,12 @@ static size_t object_ptr(const u8 *p) {
 }
 
 static void object_colors(u8 map[16], const u8 *rom, size_t pal) {
+    /* Keep direct palette indices when this set is already resident. */
+    for (int k = 0; k < 7; k++) {
+        if (pal != palettes[k]) continue;
+        for (int i = 1; i < 16; i++) map[i] = 144 + k * 16 + i;
+        return;
+    }
     BasePalette bp = {0};
     cartridge_palette(&bp, rom);
     for (int i = 1; i < 16; i++) {
@@ -203,7 +210,39 @@ static void object_colors(u8 map[16], const u8 *rom, size_t pal) {
     }
 }
 
-static bool object_render(u8 *out, int width, int height, const Blob *src, int frame, const u8 map[16]) {
+/* Directory +0 gives the frame commands. Usually tile offsets refer to
+ * that same resource. With a nonzero +4 they index a separate tile pool,
+ * shared for example by all the Roman shields, heads and weapons. */
+typedef struct {
+    Blob frames, pool;
+} ObjectSource;
+
+static Blob object_resource(const u8 *rom, size_t addr) {
+    if (!addr || addr > CARTRIDGE_SIZE - 18) return (Blob){0};
+    size_t raw = CARTRIDGE_SIZE - addr;
+    return cartridge_resource(rom, addr, raw < 32768 ? raw : 32768);
+}
+
+static void object_free(ObjectSource *s) {
+    free(s->frames.data);
+    free(s->pool.data);
+    *s = (ObjectSource){0};
+}
+
+static bool object_load(ObjectSource *s, const u8 *rom, const u8 *ref) {
+    size_t pool = object_ptr(ref + 4);
+    s->frames = object_resource(rom, object_ptr(ref));
+    if (pool) s->pool = object_resource(rom, pool);
+    if (!s->frames.size || !s->frames.data[0] || (pool && !s->pool.size)) {
+        object_free(s);
+        return false;
+    }
+    return true;
+}
+
+static bool object_render(u8 *out, int width, int height, int shiftY, const ObjectSource *s, int frame,
+                          const u8 map[16]) {
+    const Blob *src = &s->frames, *tiles = s->pool.data ? &s->pool : src;
     if (!src->size || frame < 0 || frame >= src->data[0]) return false;
     size_t off = 1;
     for (int i = 0; i < frame; i++) {
@@ -215,15 +254,16 @@ static bool object_render(u8 *out, int width, int height, const Blob *src, int f
     if (off + count * 5 > src->size) return false;
     for (int j = count - 1; j >= 0; j--) {
         const u8 *cmd = src->data + off + 5 * j;
-        int x0 = width / 2 + (i8)cmd[0], y0 = height + (i8)cmd[1], flags = cmd[2], dim = (flags & 1) ? 16 : 8;
+        int x0 = width / 2 + (i8)cmd[0], y0 = height + shiftY + (i8)cmd[1];
+        int flags = cmd[2], dim = (flags & 1) ? 16 : 8;
         size_t start = rd16le(cmd + 3);
-        if (start + dim * dim / 2 > src->size) continue;
+        if (start + dim * dim / 2 > tiles->size) continue;
         for (int y = 0; y < dim; y++)
             for (int x = 0; x < dim; x++) {
                 int dx = x0 + x, dy = y0 + y;
                 if ((unsigned)dx >= (unsigned)width || (unsigned)dy >= (unsigned)height) continue;
                 int u = (flags & 64) ? dim - 1 - x : x, v = (flags & 128) ? dim - 1 - y : y;
-                u8 c = rom_pixel(src->data + start + 32 * (u / 8 + 2 * (v / 8)), u & 7, v & 7);
+                u8 c = rom_pixel(tiles->data + start + 32 * (u / 8 + 2 * (v / 8)), u & 7, v & 7);
                 if (c) out[dy * width + dx] = map[c];
             }
     }
@@ -232,21 +272,19 @@ static bool object_render(u8 *out, int width, int height, const Blob *src, int f
 /* Presentation screens own their palettes. Keep the object's original
  * indices instead of finding approximate colours in the gameplay palette. */
 bool rom_scene_bank(SprBank *b, const u8 *rom, int object, int base) {
-    const u8 *ref = rom + 0x9511 + object * 16;
-    size_t addr = object_ptr(ref);
-    if (!addr || addr > CARTRIDGE_SIZE - 18) return false;
-    size_t raw = CARTRIDGE_SIZE - addr;
-    Blob src = cartridge_resource(rom, addr, raw < 32768 ? raw : 32768);
-    if (!src.size || !src.data[0] || src.data[0] > 64) {
-        free(src.data);
+    if ((unsigned)object >= 166) return false;
+    ObjectSource src = {0};
+    if (!object_load(&src, rom, rom + 0x9511 + object * 16)) return false;
+    if (src.frames.data[0] > 64) {
+        object_free(&src);
         return false;
     }
     u8 map[16];
     for (int i = 0; i < 16; i++) map[i] = base + i;
-    indexed_bank(b, src.data[0], 96, 64);
+    indexed_bank(b, src.frames.data[0], 96, 64);
     for (int i = 0; i < b->numFrames; i++)
-        object_render(b->data + b->frames[i].offset, 96, 64, &src, i, map);
-    free(src.data);
+        object_render(b->data + b->frames[i].offset, 96, 64, 0, &src, i, map);
+    object_free(&src);
     return true;
 }
 
@@ -261,15 +299,16 @@ static const ObjectSet objects[] = {
       OBJ(75, 3), OBJ(73, 0), OBJ(73, 1), OBJ(73, 2), OBJ(73, 1), OBJ(74, 0), OBJ(65, 1),
       OBJ(65, 0)}}, /* VILLAGE */
     {35,
-     {OBJ(138, 0), OBJ(138, 1), OBJ(138, 2), OBJ(138, 3), OBJ(138, 4), OBJ(141, 0), OBJ(143, 0),
+     {OBJ(142, 0), OBJ(142, 1), OBJ(142, 2), OBJ(142, 3), OBJ(142, 4), OBJ(141, 0), OBJ(143, 0),
       OBJ(144, 0), OBJ(139, 0), OBJ(145, 0), OBJ(146, 0), OBJ(147, 0), OBJ(148, 0), OBJ(149, 0),
       OBJ(140, 0), OBJ(151, 0), OBJ(151, 1), OBJ(151, 2), OBJ(126, 0), OBJ(126, 1), OBJ(126, 2),
       OBJ(126, 3), OBJ(126, 4), OBJ(137, 0), OBJ(137, 1), OBJ(137, 2), OBJ(124, 0), OBJ(124, 1),
       OBJ(124, 2), OBJ(135, 0), OBJ(135, 1), OBJ(135, 2), OBJ(123, 0), OBJ(150, 0), OBJ(150, 0)}}, /* BONUS */
-    {25, {OBJ(15, 0), OBJ(15, 1), OBJ(15, 2), OBJ(15, 3), OBJ(15, 4), OBJ(15, 5), OBJ(15, 6),
-          OBJ(15, 7), OBJ(15, 8), OBJ(15, 9), OBJ(16, 0), OBJ(16, 1), OBJ(16, 2), OBJ(16, 3),
-          OBJ(16, 4), OBJ(16, 5), OBJ(16, 6), OBJ(16, 7), OBJ(16, 8), OBJ(16, 9), OBJ(22, 0),
-          OBJ(22, 1), OBJ(22, 2), OBJ(22, 3), OBJ(22, 4)}}, /* ROMANS1 */
+    {25,
+     {OBJ(15, 6), OBJ(15, 0), OBJ(15, 1), OBJ(15, 2), OBJ(15, 3), OBJ(15, 4), OBJ(15, 5),
+      OBJ(13, 1), OBJ(13, 0), OBJ(13, 2), OBJ(6, 0), OBJ(6, 1), OBJ(6, 2), OBJ(5, 0),
+      OBJ(5, 1), OBJ(5, 2), OBJ(7, 1), OBJ(7, 0), OBJ(7, 2), OBJ(9, 1), OBJ(9, 0),
+      OBJ(9, 2), OBJ(9, 3), OBJ(22, 0), OBJ(125, 0)}}, /* ROMANS1 */
     {9,
      {OBJ(55, 0), OBJ(55, 0), OBJ(55, 0), OBJ(55, 0), OBJ(55, 0), OBJ(55, 0), OBJ(55, 4), OBJ(55, 5),
       OBJ(55, 7)}},                                                                /* BUSHY1 */
@@ -278,10 +317,10 @@ static const ObjectSet objects[] = {
     {9,
      {OBJ(64, 0), OBJ(64, 1), OBJ(64, 2), OBJ(64, 3), OBJ(64, 11), OBJ(64, 5), OBJ(64, 6), OBJ(64, 7),
       OBJ(64, 8)}},                                                                     /* BOAR2 */
-    {3, {OBJ(24, 0), OBJ(24, 1), OBJ(24, 2)}},                                          /* WHIPPY1 */
-    {3, {OBJ(24, 0), OBJ(24, 1), OBJ(24, 2)}},                                          /* WHIPPY2 */
-    {3, {OBJ(24, 0), OBJ(24, 1), OBJ(24, 2)}},                                          /* WHIPPY3 */
-    {2, {OBJ(24, 0), OBJ(24, 1)}},                                                      /* WHIPPY4 */
+    {3, {OBJ(25, 2), OBJ(25, 3), OBJ(25, 10)}}, /* WHIPPY1 */
+    {3, {OBJ(25, 0), OBJ(25, 1), OBJ(25, 4)}}, /* WHIPPY2 */
+    {3, {OBJ(25, 5), OBJ(25, 6), OBJ(25, 7)}}, /* WHIPPY3 */
+    {2, {OBJ(25, 8), OBJ(25, 9)}}, /* WHIPPY4 */
     {7, {OBJ(3, 0), OBJ(0, 0), OBJ(4, 0), OBJ(0, 0), OBJ(4, 0), OBJ(0, 0), OBJ(3, 0)}}, /* BOAT */
     {6, {OBJ(30, 0), OBJ(30, 1), OBJ(30, 2), OBJ(30, 3), OBJ(30, 4), OBJ(30, 5)}},      /* FISH1 */
     {4, {OBJ(36, 0), OBJ(36, 1), OBJ(36, 2), OBJ(36, 3)}},                              /* SPLASH */
@@ -290,13 +329,13 @@ static const ObjectSet objects[] = {
       OBJ(49, 9), OBJ(49, 8), OBJ(49, 0), OBJ(49, 11), OBJ(49, 12), OBJ(49, 13)}}, /* ROMBAREL */
     {6, {OBJ(35, 0), OBJ(35, 0), OBJ(35, 0), OBJ(35, 0), OBJ(35, 0), OBJ(35, 0)}}, /* BARREL1 */
     {14,
-     {OBJ(24, 0), OBJ(24, 1), OBJ(24, 2), OBJ(24, 3), OBJ(24, 4), OBJ(24, 5), OBJ(163, 0), OBJ(24, 1),
-      OBJ(24, 8), OBJ(24, 11), OBJ(24, 9), OBJ(24, 24), OBJ(24, 7), OBJ(24, 26)}}, /* CENT1 */
-    {6, {OBJ(25, 0), OBJ(25, 1), OBJ(25, 2), OBJ(25, 3), OBJ(25, 4), OBJ(25, 5)}}, /* BANDIT1 */
-    {4, {OBJ(25, 0), OBJ(25, 1), OBJ(25, 2), OBJ(25, 3)}},                         /* BANDIT2 */
-    {5, {OBJ(25, 0), OBJ(25, 1), OBJ(25, 2), OBJ(25, 3), OBJ(25, 4)}},             /* BANDIT3 */
-    {1, {OBJ(25, 0)}},                                                             /* BANDIT5 */
-    {6, {OBJ(25, 0), OBJ(25, 1), OBJ(25, 2), OBJ(46, 3), OBJ(46, 3), OBJ(25, 5)}}, /* BANDIT6 */
+     {OBJ(24, 10), OBJ(24, 11), OBJ(24, 12), OBJ(24, 14), OBJ(24, 15), OBJ(24, 16), OBJ(24, 0),
+      OBJ(24, 1), OBJ(24, 2), OBJ(24, 5), OBJ(24, 9), OBJ(24, 6), OBJ(24, 7), OBJ(24, 8)}}, /* CENT1 */
+    {6, {OBJ(46, 3), OBJ(46, 4), OBJ(46, 12), OBJ(46, 5), OBJ(46, 13), OBJ(46, 14)}}, /* BANDIT1 */
+    {4, {OBJ(46, 6), OBJ(46, 3), OBJ(46, 7), OBJ(46, 3)}}, /* BANDIT2 */
+    {5, {OBJ(46, 12), OBJ(46, 5), OBJ(46, 1), OBJ(46, 0), OBJ(46, 2)}}, /* BANDIT3 */
+    {1, {OBJ(46, 8)}}, /* BANDIT5 */
+    {6, {OBJ(46, 9), OBJ(46, 10), OBJ(46, 11), OBJ(46, 13), OBJ(46, 14), UINT16_MAX}}, /* BANDIT6 */
     {2, {OBJ(58, 0), OBJ(58, 1)}},                                                 /* TRAP1 */
     {5, {OBJ(51, 0), OBJ(51, 1), OBJ(51, 2), OBJ(51, 3), OBJ(51, 4)}},             /* TRONC1 */
     {4, {OBJ(32, 0), OBJ(32, 1), OBJ(32, 2), OBJ(32, 3)}},                         /* TRONC2A */
@@ -330,14 +369,14 @@ static const ObjectSet objects[] = {
       OBJ(33, 8), OBJ(33, 9), OBJ(33, 10), OBJ(33, 11), OBJ(33, 12), OBJ(33, 13), OBJ(33, 14),
       OBJ(33, 15)}}, /* FISHMAN */
     {9,
-     {OBJ(49, 0), OBJ(49, 1), OBJ(49, 2), OBJ(49, 3), OBJ(49, 4), OBJ(49, 5), OBJ(49, 6), OBJ(49, 7),
-      OBJ(49, 8)}}, /* SEAGULL */
+     {OBJ(37, 0), OBJ(37, 1), OBJ(37, 2), OBJ(37, 3), OBJ(37, 4), OBJ(37, 5), OBJ(38, 0),
+      OBJ(38, 1), OBJ(38, 2)}}, /* SEAGULL */
     {21,
      {OBJ(31, 0),  OBJ(31, 1),  OBJ(31, 2),  OBJ(31, 3),  OBJ(31, 4),  OBJ(31, 5),  OBJ(31, 6),
       OBJ(31, 7),  OBJ(31, 8),  OBJ(31, 9),  OBJ(31, 10), OBJ(31, 11), OBJ(31, 12), OBJ(31, 13),
       OBJ(31, 14), OBJ(31, 15), OBJ(31, 16), OBJ(31, 17), OBJ(31, 18), OBJ(31, 19), OBJ(31, 20)}}, /* JUG */
-    {6, {OBJ(37, 0), OBJ(37, 1), OBJ(37, 2), OBJ(37, 3), OBJ(37, 4), OBJ(37, 5)}},                 /* BEE */
-    {6, {OBJ(48, 0), OBJ(48, 1), OBJ(48, 2), OBJ(48, 3), OBJ(48, 4), OBJ(48, 5)}},                 /* GUARD */
+    {6, {OBJ(117, 0), OBJ(117, 1), OBJ(117, 2), OBJ(117, 3), OBJ(117, 4), OBJ(117, 5)}}, /* BEE */
+    {6, {OBJ(114, 1), OBJ(114, 2), OBJ(114, 3), OBJ(114, 4), OBJ(114, 0), OBJ(114, 5)}}, /* GUARD */
     {11,
      {OBJ(112, 0), OBJ(112, 1), OBJ(112, 2), OBJ(112, 3), OBJ(112, 4), OBJ(112, 5), OBJ(112, 6), OBJ(112, 7),
       OBJ(112, 8), OBJ(112, 9), OBJ(112, 10)}}, /* RUNROMAN */
@@ -347,7 +386,7 @@ static const ObjectSet objects[] = {
     {8,
      {OBJ(114, 0), OBJ(114, 1), OBJ(114, 2), OBJ(114, 3), OBJ(114, 4), OBJ(114, 5), OBJ(114, 6),
       OBJ(114, 7)}},                                                               /* NORMJAV */
-    {6, {OBJ(15, 0), OBJ(15, 1), OBJ(15, 2), OBJ(15, 3), OBJ(15, 4), OBJ(15, 5)}}, /* ROMANS4 */
+    {6, {OBJ(8, 2), OBJ(8, 1), OBJ(8, 0), OBJ(8, 3), OBJ(15, 6), OBJ(15, 3)}}, /* ROMANS4 */
     {19,
      {OBJ(28, 0), OBJ(27, 1), OBJ(27, 2), OBJ(27, 3), OBJ(27, 4), OBJ(27, 5), OBJ(27, 6), OBJ(28, 0),
       OBJ(27, 8), OBJ(27, 9), OBJ(27, 10), OBJ(27, 11), OBJ(28, 0), OBJ(26, 0), OBJ(26, 1), OBJ(26, 2),
@@ -358,11 +397,11 @@ static const ObjectSet objects[] = {
       OBJ(103, 5), OBJ(103, 6), OBJ(103, 7), OBJ(103, 12), OBJ(103, 8), OBJ(103, 9)}}, /* DOG */
     {17,
      {OBJ(113, 0), OBJ(113, 1), OBJ(113, 2), OBJ(113, 3), OBJ(113, 4), OBJ(113, 5), OBJ(113, 6), OBJ(113, 7),
-      OBJ(113, 0), OBJ(113, 0), OBJ(113, 1), OBJ(113, 2), OBJ(113, 3), OBJ(113, 4), OBJ(113, 5), OBJ(38, 3),
+      OBJ(113, 0), OBJ(113, 0), OBJ(113, 1), OBJ(113, 2), OBJ(113, 3), OBJ(113, 4), OBJ(113, 5), OBJ(83, 0),
       OBJ(113, 16)}}, /* BOY */
     {8,
-     {OBJ(15, 0), OBJ(15, 1), OBJ(15, 2), OBJ(15, 3), OBJ(15, 4), OBJ(15, 5), OBJ(15, 6),
-      OBJ(15, 7)}}, /* ROMEGYPT */
+     {OBJ(104, 0), OBJ(104, 1), OBJ(104, 6), OBJ(104, 7), OBJ(104, 10), OBJ(104, 2), OBJ(104, 3),
+      OBJ(104, 4)}}, /* ROMEGYPT */
     {26, {OBJ(105, 0),  OBJ(105, 1),  OBJ(105, 2),  OBJ(105, 3),  OBJ(105, 4),  OBJ(105, 5),  OBJ(105, 6),
           OBJ(105, 7),  OBJ(105, 8),  OBJ(105, 0),  OBJ(105, 1),  OBJ(105, 2),  OBJ(105, 3),  OBJ(105, 4),
           OBJ(105, 5),  OBJ(105, 15), OBJ(105, 16), OBJ(105, 17), OBJ(105, 18), OBJ(105, 19), OBJ(105, 20),
@@ -436,7 +475,7 @@ static const ObjectSet objects[] = {
     {4, {OBJ(112, 0), OBJ(112, 1), OBJ(112, 2), OBJ(112, 3)}},                     /* ROMJAV2 */
     {4, {OBJ(113, 0), OBJ(113, 1), OBJ(113, 2), OBJ(113, 3)}},                     /* GRECJAV2 */
     {6, {OBJ(47, 0), OBJ(47, 1), OBJ(47, 2), OBJ(47, 3), OBJ(81, 0), OBJ(81, 0)}}, /* RUGTOW1 */
-    {4, {OBJ(37, 0), OBJ(37, 1), OBJ(37, 2), OBJ(37, 3)}},                         /* EFFECT */
+    {4, {OBJ(127, 2), OBJ(127, 0), OBJ(127, 1), UINT16_MAX}}, /* EFFECT */
     {3, {OBJ(45, 4), OBJ(45, 4), OBJ(45, 2)}},                                     /* LONDWALL */
 };
 #undef OBJ
@@ -445,27 +484,43 @@ bool rom_object_bank(SprBank *b, const u8 *rom, int slot) {
     if (slot < 50 || slot > 142) return false;
     const ObjectSet *set = objects + (slot - 50);
     if (!set->count) return false;
-    indexed_bank(b, set->count, 96, 80);
+    /* Leave room on either side of the anchor for extended spears and whips. */
+    int width = slot == 52 ? 112 : slot >= 57 && slot <= 60 ? 224 : 96;
+    indexed_bank(b, set->count, width, 80);
     int last = -1;
-    Blob src = {0};
+    ObjectSource src = {0};
     u8 map[16] = {0};
     for (int i = 0; i < set->count; i++) {
-        int bank = set->pose[i] >> 8;
+        int bank = set->pose[i] >> 8, frame = set->pose[i] & 255;
+        if (set->pose[i] == UINT16_MAX) continue;
         if (bank != last) {
-            free(src.data);
-            src = (Blob){0};
+            object_free(&src);
+            last = -1;
             const u8 *ref = rom + 0x9511 + bank * 16;
-            size_t addr = object_ptr(ref), pal = object_ptr(ref + 8) + 2;
-            if (!addr || addr > CARTRIDGE_SIZE - 18 || pal > CARTRIDGE_SIZE - 32) continue;
-            size_t raw = CARTRIDGE_SIZE - addr;
-            src = cartridge_resource(rom, addr, raw < 32768 ? raw : 32768);
+            size_t pal = object_ptr(ref + 8) + 2;
+            if (pal > CARTRIDGE_SIZE - 32 || !object_load(&src, rom, ref)) continue;
+            /* The soldiers' legs and bodies use the same in-game palette. */
+            if (bank >= 5 && bank <= 15) pal = palettes[2];
             object_colors(map, rom, pal);
             last = bank;
         }
-        if (!src.data || !src.data[0]) continue;
-        int frame = (set->pose[i] & 255) % src.data[0];
-        object_render(b->data + b->frames[i].offset, 96, 80, &src, frame, map);
+        if (bank == 142) {
+            /* The coin has one layout. Every eight PAL frames the cartridge
+             * replaces its single 8x8 tile in VRAM with the next face. */
+            if (src.frames.size < 7 || frame >= 5) continue;
+            size_t tile = rd16le(src.frames.data + 5);
+            if (tile + 32 > src.frames.size) continue;
+            memcpy(src.frames.data + tile, rom + 0x1795c3 + frame * 32, 32);
+            frame = 0;
+        }
+        /* The shared draw list places Roman torsos 10 px above the feet.
+         * Cartridge layouts already include that displacement and sit one
+         * pixel lower than the leg anchor. Keep full-body poses separate. */
+        int shiftY = 0;
+        if (bank >= 5 && bank <= 8) shiftY = 11;
+        if (bank == 9 && frame == 1) shiftY = 8;
+        object_render(b->data + b->frames[i].offset, width, 80, shiftY, &src, frame % src.frames.data[0], map);
     }
-    free(src.data);
+    object_free(&src);
     return true;
 }

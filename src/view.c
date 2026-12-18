@@ -1,5 +1,6 @@
 #include "view.h"
 #include "romrules.h"
+#include "dosclock.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,9 +59,17 @@ static void draw_cmds(const View *v, Framebuffer *fb, const World *w, int list, 
         const DrawCmd *c = &d->c[list][i];
         if (c->y > maxY) break;
         const SprBank *b = slot_bank(v, w, c->bank);
-        if (b)
-            spr_draw(fb, b, c->frame, c->x - w->camX, c->y - w->camY, (c->bank & 0x40000000u) != 0,
-                     (c->bank & 0x80000000u) != 0);
+        if (!b) continue;
+        int frame = c->frame;
+        if (w->ent->cartridge && (c->bank & 0xffff) == 51 && (unsigned)frame < 5) {
+            /* The PAL game updates one shared coin tile every eight frames.
+             * Drive it from level time so late spawns and rewinds stay in sync. */
+            uint64_t palFrames = (uint64_t)w->levelTick * DOS_PIT_DIVISOR * 2 * 50007 /
+                                 (3ULL * DOS_PIT_HZ * 1000);
+            frame = (int)(palFrames / 8 % 5);
+        }
+        spr_draw(fb, b, frame, c->x - w->camX, c->y - w->camY, (c->bank & 0x40000000u) != 0,
+                 (c->bank & 0x80000000u) != 0);
     }
     *from = i;
 }
