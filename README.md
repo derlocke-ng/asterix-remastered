@@ -24,7 +24,7 @@ Captured on PC in v0.1.0 at **2×** with the **Sharp** filter and experimental 1
 
 ## Download and play
 
-**Testing on a phone?** See the [Android and co-op preview](https://github.com/derlocke-ng/asterix-remastered/tree/v0.2.0-dev.3#android-and-co-op-preview) for the APK, touch controls and standalone cartridge play with the original HUD and four languages.
+**Testing on a phone?** See the [Android and co-op preview](https://github.com/derlocke-ng/asterix-remastered/tree/v0.2.0-dev.4#android-and-co-op-preview) for the APK and touch controls. The preview also adds the [PC opening, DOS music and act numbers](https://derlocke-ng.github.io/asterix-remastered/#pc-opening) and standalone cartridge play with the original HUD and four languages.
 
 ### Stable v0.1.0
 
@@ -38,7 +38,7 @@ Captured on PC in v0.1.0 at **2×** with the **Sharp** filter and experimental 1
 3. Press **Esc** or **Start** during play to pause. Choose a slot, save, then use **Continue last save** in the launcher to pick up later.
 
 **European SNES levels** work with the cartridge alone in the
-[development preview](https://github.com/derlocke-ng/asterix-remastered/releases/tag/v0.2.0-dev.3).
+[development preview](https://github.com/derlocke-ng/asterix-remastered/releases/tag/v0.2.0-dev.4).
 Choose a flag and confirm with Enter or A. Both heroes reached the credits on
 Medium with DOS behavior and the original playfield.
 
