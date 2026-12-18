@@ -9,6 +9,16 @@ and a resizable window to the reverse-engineered PC game.
 
 **You need your own game files.** No original game data or emulator is included.
 
+## Screenshots
+
+| Asterix on the Nile | Obelix crossing the Channel |
+| :---: | :---: |
+| ![Asterix jumps beside a boat on the Nile](docs/screenshots/asterix-nile.png) | ![Obelix rides a wave in a storm](docs/screenshots/obelix-crossing.png) |
+| **Mountain slide** | **Olympic hurdles** |
+| ![Obelix slides down a snowy slope](docs/screenshots/obelix-mountain.png) | ![Asterix clears the first hurdle ahead of the other runners](docs/screenshots/asterix-hurdles.png) |
+
+Captured in v0.1.0 with the experimental 16:9 playfield and Sprites 3x filter.
+
 ## Download and play
 
 | Platform | Download | Start |
@@ -52,6 +62,10 @@ last active device, using DOS movement on keyboard and SNES movement on gamepad.
 Select a fixed behavior to keep it while switching devices.
 
 ## Display, saves and practice
+
+| Level select and cheats | Pause and save slots |
+| :---: | :---: |
+| ![Debug menu with stages and five practice options](docs/screenshots/level-select.png) | ![Obelix saved in the village in slot one](docs/screenshots/save-game.png) |
 
 - Resize the same window from the launcher through gameplay, or pick a resolution in Settings.
   F4 cycles Sharp, Smooth, Scale3x and Sprites 3x. The last filter affects gameplay sprites.
