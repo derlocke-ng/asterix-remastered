@@ -136,7 +136,9 @@ if(BUILD_TESTING)
         add_test(NAME "peer_${data}" COMMAND peer_test "${${data}}")
         add_test(NAME "relay_${data}" COMMAND "${Python3_EXECUTABLE}" -B
                  "${CMAKE_CURRENT_SOURCE_DIR}/tests/relay.py" "$<TARGET_FILE:peer_test>" "${${data}}")
-        set_tests_properties("peer_${data}" "relay_${data}" PROPERTIES RESOURCE_LOCK coop_port TIMEOUT 20 ENVIRONMENT "AO_PC_DATA=")
+        add_test(NAME "lobby_${data}" COMMAND "${Python3_EXECUTABLE}" -B
+                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/relay.py" "$<TARGET_FILE:peer_test>" "${${data}}" --public)
+        set_tests_properties("peer_${data}" "relay_${data}" "lobby_${data}" PROPERTIES RESOURCE_LOCK coop_port TIMEOUT 25 ENVIRONMENT "AO_PC_DATA=")
       endif()
     endforeach()
   endif()

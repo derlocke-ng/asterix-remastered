@@ -39,8 +39,10 @@ Set `AO_UNSIGNED=1` for the aligned, unsigned APK used by CI.
 Keep game files outside the checkout. Supply a PC file to enable the campaign,
 practice, audio, save and launcher integration checks. The optional ROM enables independent cartridge checks and, when PC data is
 available, paired cartridge campaign and save checks. Add
-`-DASTERIX_LOOPBACK_TESTS=ON` to test direct and relayed co-op with Python 3 on
-loopback UDP ports 29296 and 29297. See [online play](online.md) for hosting.
+`-DASTERIX_LOOPBACK_TESTS=ON` to test direct co-op, private invites and public
+matching with Python 3 on loopback UDP ports 29296 and 29297. Public tests
+drop the first pairing response and compare both players' state for 600 frames.
+See [online play](online.md) for hosting.
 The client uses the unmodified monocypher.c and monocypher.h from
 [Monocypher 4.0.3](https://monocypher.org/download/), under CC0-1.0.
 The Python relay uses the standard library.

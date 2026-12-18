@@ -1,18 +1,17 @@
-## Online invites and a self-hosted relay
+## Public co-op lobbies
 
-- **Players** — Choose **Online host** and press **Invite**. Send the copied
-  code privately. Your friend chooses **Online join** and presses **Paste**.
-  Both players launch with the same build and game files.
-- **Relay address** — The launcher starts with `asterix.kiwi-network.eu` and
-  remembers a custom hostname or IPv4 address. The invite includes the server.
-  Its private code stays out of settings.
-- **Server operators** — [Host the relay with Docker or Podman](https://github.com/derlocke-ng/asterix-remastered/blob/v0.2.5/docs/online.md#run-a-relay).
-  Download the Linux `amd64` or `arm64` relay archive for your server.
-  Allow UDP 29297 and point a DNS A record at the server. Players only need
-  the game download for their platform.
+- **Find game** shows open seats for your version and game files. Choose a
+  lobby to join as Asterix. The list refreshes automatically.
+- **Open lobby** lets anyone with a matching copy join you. You play as
+  Obelix. Press Esc or the pause button to leave.
+- **Private invitations** still use Online host and Online join. These rooms
+  never appear in the public list.
+- **Self-hosting** — [Update your relay](https://github.com/derlocke-ng/asterix-remastered/blob/v0.2.6/docs/online.md#run-a-relay)
+  to support public games on the same UDP port 29297. Older private clients
+  can continue playing with each other.
 
-Local tests covered PC and SNES sessions through the container. Public play
-requires the chosen relay to be running and reachable.
+Players only need their platform download. The Linux AMD64 and ARM64
+relay archives are for server operators.
 
 **Updating Android from v0.2.0 or later?** Install **Asterix-Obelix-Android.apk**
 over the current app and choose **Update** to keep your saves and settings.

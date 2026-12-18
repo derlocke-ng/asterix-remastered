@@ -13,6 +13,14 @@ enum {
     TAB_SETTINGS,
     TAB_CONTROLS,
     TAB_DEBUG,
+    FIND_GAME,
+    LOBBY_BACK,
+    PREVIOUS_PAGE,
+    NEXT_PAGE,
+    REFRESH_GAMES,
+    OPEN_LOBBY,
+    JOIN_LOBBY,
+    LOBBY_END = JOIN_LOBBY + LOBBY_ROWS,
     BROWSE,
     PATH_FIELD,
     PASTE,
@@ -176,9 +184,20 @@ typedef struct {
     SaveInfo slots[SAVE_SLOTS];
     int slot, confirm;
     const char *notice;
+    LobbyBrowser *browser;
+    LobbyPage games;
+    u32 media;
+    SaveSource edition;
     char path[sizeof(((Preferences *)0)->path)];
     const char *error;
 } Launcher;
+
+static void close_browser(Launcher *l) {
+    lobby_close(l->browser);
+    l->browser = NULL;
+    l->hot = NONE;
+    l->focus = FIND_GAME;
+}
 
 static void stop_edit(Launcher *l) {
     if (l->editing) SDL_StopTextInput(l->window);
@@ -198,6 +217,8 @@ static void check_path(Launcher *l) {
         (rom_only(&assets) || assets_exists(&assets, "VILLAGE.TET")) && base_palette_load(&base, &assets) &&
         entity_tables_load(&tables, &assets)) {
         l->kind = assets.rom ? SNES : PC;
+        l->media = peer_media(&assets, &tables);
+        l->edition = save_source(&assets);
         l->slot = save_latest(save_source(&assets));
         if (assets.rom) prefs_path(l->prefs->pc, assets.companion);
     } else {
@@ -220,6 +241,7 @@ static void check_path(Launcher *l) {
 }
 
 static void choose(Launcher *l, const char *path) {
+    close_browser(l);
     stop_edit(l);
     l->page = GAME;
     if (!path || SDL_strlcpy(l->path, path, sizeof l->path) >= sizeof l->path) {
@@ -489,12 +511,57 @@ static void game_page(Launcher *l) {
         info = "P2 uses a gamepad or IJKL + U / O / P";
     label(HEADING, 230, 336, WHITE, title);
     label(text_width(BODY, info) > 505 ? SMALL : BODY, 230, 374, l->kind == INVALID ? RED : MUTED, info);
-    button(754, 329, 168, 48,
+    button(754, ready(l) ? 298 : 329, 168, 48,
            l->pending ? "Opening..."
            : ready(l) ? "Change file"
                       : "Browse files",
            active, false, false);
+    if (ready(l)) button(754, 359, 168, 48, "Find game", highlight(l, FIND_GAME), false, false);
     path_field(l);
+}
+
+static void lobby_page(Launcher *l) {
+    l->games = *lobby_poll(l->browser);
+    const LobbyPage *g = &l->games;
+    if (l->focus >= JOIN_LOBBY + g->count && l->focus < LOBBY_END)
+        l->focus = g->count ? JOIN_LOBBY : REFRESH_GAMES;
+    char text[96];
+    const char *edition = l->edition == SAVE_ROM ? "SNES" : l->edition == SAVE_PAIRED ? "SNES + PC" : "PC";
+    snprintf(text, sizeof text, "Public lobbies  /  %s", edition);
+    label(HEADING, 48, 286, GOLD, text);
+    const char *server = l->prefs->relay;
+    label(SMALL, 48, 317, MUTED, text_width(SMALL, server) < 510 ? server : "Custom relay");
+    button(804, 273, 148, 48, "Refresh", highlight(l, REFRESH_GAMES), false, false);
+    if (g->pages > 1) {
+        button(558, 273, 65, 48, "Prev", highlight(l, PREVIOUS_PAGE), false, false);
+        snprintf(text, sizeof text, "%d / %d", g->page + 1, g->pages);
+        centered(SMALL, 677, 298, WHITE, text);
+        button(730, 273, 65, 48, "Next", highlight(l, NEXT_PAGE), false, false);
+    }
+    if (g->status) {
+        panel(48, 348, 904, 176, 12, CARD);
+        centered(BODY, 500, 416, WHITE, g->status);
+        centered(SMALL, 500, 454, MUTED, "Only games with matching files and version appear here.");
+    }
+    for (int i = 0; i < g->count; i++) {
+        const LobbyRow *r = &g->row[i];
+        int y = 344 + i * 51;
+        bool hot = highlight(l, JOIN_LOBBY + i);
+        panel(48, y, 904, 45, 8, hot ? GOLD : OUTLINE);
+        panel(49, y + 1, 902, 43, 7, hot ? HOVER : CARD);
+        panel(70, y + 18, 9, 9, 4, GREEN);
+        snprintf(text, sizeof text, "Village  /  %02X%02X%02X", r->id[0], r->id[1], r->id[2]);
+        label(BOLD, 98, y + 22, WHITE, text);
+        label(SMALL, 380, y + 22, MUTED, "1 / 2 PLAYERS");
+        snprintf(text, sizeof text, "Waiting %d:%02d", r->seconds / 60, r->seconds % 60);
+        label(SMALL, 545, y + 22, MUTED, text);
+        centered(BOLD, 838, y + 22, GOLD, "Join as Asterix");
+    }
+    rect(0, 560, 1000, 80, NAVY);
+    button(48, 575, 130, 50, "Back", highlight(l, LOBBY_BACK), false, false);
+    label(SMALL, 206, 591, WHITE, "Host as Obelix. Anyone with matching files can join.");
+    label(SMALL, 206, 612, MUTED, "For friends only, use Online host on the Game tab.");
+    button(733, 575, 219, 50, "Open lobby", highlight(l, OPEN_LOBBY), true, false);
 }
 
 /* Preserve the v1 settings order in saved files. */
@@ -702,6 +769,10 @@ static void draw(Launcher *l) {
     int left = 952 - text_width(SMALL, status);
     panel(left - 19, 216, 9, 9, 4, pad_connected() ? GREEN : MUTED);
     label(SMALL, left, 220, MUTED, status);
+    if (l->browser) {
+        lobby_page(l);
+        return;
+    }
     if (l->page == GAME && l->paused)
         pause_page(l);
     else if (l->page == GAME)
@@ -747,16 +818,28 @@ static void draw(Launcher *l) {
 
 static int hit(Launcher *l, int x, int y) {
     if (x < 48 || x >= 952) return NONE;
+    if (y >= 192 && y < 250 && (x - 48) / 122 < PAGES) return TAB_GAME + (x - 48) / 122;
+    if (l->browser) {
+        if (y >= 575 && y < 625) return x < 178 ? LOBBY_BACK : x >= 733 ? OPEN_LOBBY : NONE;
+        if (y >= 273 && y < 321) {
+            if (x >= 804) return REFRESH_GAMES;
+            if (l->games.pages > 1 && x >= 558 && x < 623) return PREVIOUS_PAGE;
+            if (l->games.pages > 1 && x >= 730 && x < 795) return NEXT_PAGE;
+        }
+        if (y >= 344 && (y - 344) % 51 < 45 && (y - 344) / 51 < l->games.count)
+            return JOIN_LOBBY + (y - 344) / 51;
+        return NONE;
+    }
     if (l->page == GAME && ready(l) && !l->paused && x >= 220 && x < 442 && y >= 575 && y < 625)
         return PLAYERS;
     if (!l->paused && !net_field(l) && l->page == GAME && l->slot && x >= 470 && x < 710 && y >= 575 &&
         y < 625)
         return CONTINUE_GAME;
     if (y >= 575 && y < 625) return x >= 733 ? LAUNCH : x < 180 ? EXIT_BUTTON : NONE;
-    if (y >= 192 && y < 250 && (x - 48) / 122 < PAGES) return TAB_GAME + (x - 48) / 122;
     if (l->page == GAME && l->paused)
         return x >= 560 && y >= 267 && y < 543 && (y - 267) % 46 < 40 ? RESUME_RUN + (y - 267) / 46 : NONE;
     if (l->page == GAME) {
+        if (ready(l) && x >= 754 && x < 922 && y >= 359 && y < 407) return FIND_GAME;
         if (y >= 280 && y < 426) return BROWSE;
         if (y >= 480 && y < 528) return x < 826 ? PATH_FIELD : x >= 840 ? PASTE : NONE;
     }
@@ -780,6 +863,7 @@ static int hit(Launcher *l, int x, int y) {
 }
 
 static void switch_tab(Launcher *l, int page) {
+    if (l->browser) close_browser(l);
     if (l->editing) {
         if (net_field(l))
             stop_edit(l);
@@ -806,6 +890,26 @@ static void change(Launcher *l, int index, int delta) {
 
 enum { STAY, PLAY_GAME, CLOSE };
 static int activate(Launcher *l, int id, int x) {
+    if (l->browser && !(id >= TAB_GAME && id <= TAB_DEBUG)) {
+        if (id == LOBBY_BACK) {
+            close_browser(l);
+        } else if (id == OPEN_LOBBY || (id >= JOIN_LOBBY && id < JOIN_LOBBY + l->games.count)) {
+            Preferences *p = l->prefs;
+            p->network = id == OPEN_LOBBY ? PUBLIC_HOST : PUBLIC_JOIN;
+            p->practice.coop = false;
+            if (id != OPEN_LOBBY) memcpy(p->lobbyId, l->games.row[id - JOIN_LOBBY].id, LOBBY_ID);
+            return PLAY_GAME;
+        } else if (id == REFRESH_GAMES && !l->games.pages) {
+            close_browser(l);
+            return activate(l, FIND_GAME, -1);
+        } else if (id == REFRESH_GAMES || id == PREVIOUS_PAGE || id == NEXT_PAGE) {
+            int n = SDL_max(1, l->games.pages);
+            int delta = id == PREVIOUS_PAGE ? -1 : id == NEXT_PAGE ? 1 : 0;
+            lobby_refresh(l->browser, (l->games.page + n + delta) % n);
+            l->focus = REFRESH_GAMES;
+        }
+        return STAY;
+    }
     if (id == CONTINUE_GAME && !net_field(l) && l->slot && ready(l) && !l->paused) {
         l->prefs->continueSlot = l->slot;
         return PLAY_GAME;
@@ -865,6 +969,21 @@ static int activate(Launcher *l, int id, int x) {
             check_path(l);
     }
     if (id == EXIT_BUTTON) return l->paused ? PLAY_GAME : CLOSE;
+    if (id == FIND_GAME && ready(l) && !l->paused) {
+        l->browser = lobby_find(l->prefs->relay, l->media);
+        if (!l->browser) {
+            l->prefs->network = ONLINE_HOST;
+            l->prefs->practice.coop = false;
+            SDL_memset(l->prefs->address, 0, sizeof l->prefs->address);
+            l->notice = "Check your relay hostname before searching.";
+            l->focus = PATH_FIELD;
+        } else {
+            l->games = (LobbyPage){0};
+            l->focus = REFRESH_GAMES;
+            l->hot = NONE;
+        }
+        return STAY;
+    }
     if (id == LAUNCH && net_field(l) && !peer_valid_address(l->prefs->address, online(l))) {
         if (make_room(l) && peer_valid_server(l->prefs->relay)) {
             l->notice = "Press Invite to copy a private code before launching.";
@@ -934,6 +1053,25 @@ static int handle_key(Launcher *l, SDL_Keycode key, SDL_Keymod mod) {
     l->hot = NONE;
     if (key == SDLK_TAB || key == SDLK_PAGEDOWN || key == SDLK_PAGEUP) {
         switch_tab(l, l->page + ((mod & SDL_KMOD_SHIFT) || key == SDLK_PAGEUP ? -1 : 1));
+        return STAY;
+    }
+    if (l->browser) {
+        if (key == SDLK_ESCAPE) return activate(l, LOBBY_BACK, -1);
+        if (key == SDLK_RETURN || key == SDLK_KP_ENTER || key == SDLK_SPACE)
+            return activate(l, l->focus, -1);
+        if (key == SDLK_F5) return activate(l, REFRESH_GAMES, -1);
+        if (key == SDLK_LEFT || key == SDLK_RIGHT) {
+            if (l->games.pages > 1) return activate(l, key == SDLK_LEFT ? PREVIOUS_PAGE : NEXT_PAGE, -1);
+        }
+        if (key == SDLK_UP || key == SDLK_DOWN || key == SDLK_LEFT || key == SDLK_RIGHT) {
+            int entries[LOBBY_ROWS + 3] = {REFRESH_GAMES};
+            int n = 1, row = 0;
+            for (int i = 0; i < l->games.count; i++) entries[n++] = JOIN_LOBBY + i;
+            entries[n++] = OPEN_LOBBY;
+            entries[n++] = LOBBY_BACK;
+            while (row < n && entries[row] != l->focus) row++;
+            l->focus = entries[(row + (key == SDLK_UP || key == SDLK_LEFT ? -1 : 1) + n) % n];
+        }
         return STAY;
     }
     if (!l->paused && mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) {
@@ -1038,10 +1176,11 @@ static int handle_key(Launcher *l, SDL_Keycode key, SDL_Keymod mod) {
             row = (row + dir + N_SETTINGS + 1) % (N_SETTINGS + 1);
             l->focus = row == N_SETTINGS ? LAUNCH : OPTION + row;
         } else if (l->page == GAME) {
-            int entries[] = {BROWSE, PATH_FIELD, PASTE, LAUNCH, CONTINUE_GAME, PLAYERS};
+            int entries[] = {BROWSE, PATH_FIELD, PASTE, LAUNCH, CONTINUE_GAME, PLAYERS, FIND_GAME};
             int n = ready(l) ? 4 : 3;
             if (l->slot && !net_field(l)) entries[n++] = CONTINUE_GAME;
             if (ready(l)) entries[n++] = PLAYERS;
+            if (ready(l)) entries[n++] = FIND_GAME;
             int row = 0;
             while (row < n && entries[row] != l->focus)
                 row++;
@@ -1191,6 +1330,7 @@ bool launcher(Preferences *prefs, int frames, const char *shot, SDL_Renderer *re
         if (!action) SDL_Delay(16);
     }
     stop_edit(&l);
+    close_browser(&l);
     remember(&l, persist);
     art_free();
     if (!renderer) {

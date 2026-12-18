@@ -52,6 +52,8 @@ typedef struct {
     int layers;   /* --layers bitmask: 1 DAV, 2 DFD, 4 MAP, 8 sprites */
     int preTicks; /* --ticks N: advance level animation N frames before starting */
     bool coop, host;
+    bool publicLobby;
+    const u8 *joinId;
     const char *address;
     const char *script; /* --script: scripted input, run before the first frame */
     const char *shot;   /* write a screenshot here before exiting */
@@ -301,7 +303,7 @@ static void video_present(Video *v, const u8 pal[768], bool level) {
         SDL_RenderFillRect(v->ren, &r);
         SDL_SetRenderDrawColor(v->ren, 255, 203, 97, 255);
         SDL_RenderDebugText(v->ren, 16, 74, v->networkStatus);
-        SDL_RenderDebugText(v->ren, 16, 88, "Direct co-op   /   Esc to leave");
+        SDL_RenderDebugText(v->ren, 16, 88, "Co-op   /   Esc to leave");
     }
     if (v->touch) touch_draw(v->touch, v->ren, level);
     SDL_RenderPresent(v->ren);
@@ -449,8 +451,10 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
         session.value[HERO] = session.value[WIDE] = 0;
         session.value[DIFFICULTY] = 1;
         session.continueSlot = 0;
-        opt.address = prefs->address;
-        opt.host = prefs->network == LAN_HOST || prefs->network == ONLINE_HOST;
+        opt.publicLobby = prefs->network == PUBLIC_HOST || prefs->network == PUBLIC_JOIN;
+        opt.joinId = prefs->network == PUBLIC_JOIN ? prefs->lobbyId : NULL;
+        opt.address = opt.publicLobby ? prefs->relay : prefs->address;
+        opt.host = prefs->network == LAN_HOST || prefs->network == ONLINE_HOST || prefs->network == PUBLIC_HOST;
         opt.menu = false;
         opt.fbW = 320;
         opt.fbH = 200;
@@ -458,6 +462,7 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
         opt.levelName = "VILLAGE";
         int result = run_source(opt, &session, quit, renderer, resize, home);
         if (prefs->network >= ONLINE_HOST) SDL_memset(prefs->address, 0, sizeof prefs->address);
+        if (opt.publicLobby) prefs->network = OFFLINE;
         return result;
     }
     opt.dataPath = prefs->path;
@@ -650,7 +655,8 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
     int result = 0;
     if (opt.address) {
         world_join(&g_w);
-        link = peer_open(opt.address, opt.host, &g_w);
+        link = opt.publicLobby ? peer_public(opt.address, opt.joinId, &g_w)
+                               : peer_open(opt.address, opt.host, &g_w);
         if (!link) {
             const char *why = SDL_GetError();
             SDL_strlcpy(connectionError, *why ? why : "Check the invitation or LAN address.", sizeof connectionError);
@@ -658,7 +664,8 @@ static int run_source(Options opt, Preferences *prefs, bool *quit, SDL_Renderer 
             running = false;
             result = 1;
         } else
-            printf("%s co-op, %s\n", strchr(opt.address, '#') ? "Relay" : "Direct", opt.host ? "host" : "guest");
+            printf("%s co-op, %s\n", opt.publicLobby ? "Public" : strchr(opt.address, '#') ? "Relay" : "Direct",
+                   opt.host ? "host" : "guest");
     }
     while (running) {
         SDL_Event e;

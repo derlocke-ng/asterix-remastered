@@ -46,6 +46,9 @@ struct Peer {
     u32 digests[SLOTS];
     uint64_t lastRecv, lastSent;
     const char *status;
+    bool finding;
+    u8 request[SEALED], privateKey[32];
+    char waiting[40];
 };
 static void put32(u8 *out, u32 v) {
     for (int i = 0; i < 4; i++)
@@ -210,16 +213,22 @@ u32 peer_digest(const World *w) {
 #undef MIX
     return hash;
 }
-static u32 fingerprint(const World *w) {
-    const Assets *a = w->assets;
+u32 peer_media(const Assets *a, const EntityTables *tables) {
     u32 sum = crc32(0, (const u8 *)AO_VERSION, sizeof AO_VERSION);
     if (a->rom) sum = crc32(sum, a->rom, CARTRIDGE_SIZE);
     if (a->haveEpf) sum = crc32(sum, a->epf.data, (uInt)a->epf.size);
-    if (w->ent->exeData) sum = crc32(sum, w->ent->exeData, (uInt)w->ent->exeDataSize);
-    return sum ^ peer_digest(w);
+    if (tables->exeData) sum = crc32(sum, tables->exeData, (uInt)tables->exeDataSize);
+    return sum;
+}
+static void send_control(Peer *p, const u8 *msg) {
+    sendto(p->fd, (const char *)msg, SEALED, 0, (const struct sockaddr *)&p->remote, sizeof p->remote);
 }
 void peer_close(Peer *p) {
     if (!p) return;
+    if (p->finding && p->host) {
+        p->request[4] = 'C';
+        send_control(p, p->request);
+    }
     if (p->fd != BAD_SOCKET) closesocket(p->fd);
 #ifdef _WIN32
     WSACleanup();
@@ -227,7 +236,7 @@ void peer_close(Peer *p) {
     crypto_wipe(p, sizeof *p);
     free(p);
 }
-Peer *peer_open(const char *addr, bool host, const World *w) {
+static Peer *open_socket(const char *server, bool host, bool relay) {
     SDL_ClearError();
 #ifdef _WIN32
     WSADATA data;
@@ -238,18 +247,14 @@ Peer *peer_open(const char *addr, bool host, const World *w) {
     if (p->fd == BAD_SOCKET) goto fail;
     struct sockaddr_in target = {0};
     target.sin_family = AF_INET;
-    const char *secret = strchr(addr, '#');
-    p->relay = secret != NULL;
+    p->relay = relay;
     target.sin_port = htons(p->relay ? RELAY_PORT : PORT);
     if (p->relay) {
-        char server[RELAY_HOST_CAP];
-        if (!parse_invite(addr, server)) goto fail;
-        if (!resolve_server(server, &target.sin_addr)) {
+        if (!peer_valid_server(server) || !resolve_server(server, &target.sin_addr)) {
             SDL_SetError("Cannot resolve the relay. Check its hostname and IPv4 DNS record.");
             goto fail;
         }
-        if (!relay_init(p, secret + 1)) goto fail;
-    } else if (inet_pton(AF_INET, addr, &target.sin_addr) != 1 || !usable_ip(target.sin_addr)) goto fail;
+    } else if (inet_pton(AF_INET, server, &target.sin_addr) != 1 || !usable_ip(target.sin_addr)) goto fail;
 #ifdef _WIN32
     u_long flag = 1;
     if (ioctlsocket(p->fd, FIONBIO, &flag) != 0) goto fail;
@@ -261,7 +266,6 @@ Peer *peer_open(const char *addr, bool host, const World *w) {
     } else
         p->remote = target;
     p->host = host;
-    p->config = fingerprint(w);
     if (!random_bytes((u8 *)&p->session, sizeof p->session)) goto fail;
     if (!p->session) p->session = 1;
     p->lastRecv = SDL_GetTicks();
@@ -271,6 +275,206 @@ fail:
     peer_close(p);
     return NULL;
 }
+
+Peer *peer_open(const char *addr, bool host, const World *w) {
+    const char *secret = strchr(addr, '#');
+    char server[RELAY_HOST_CAP];
+    if (secret && !parse_invite(addr, server)) {
+        SDL_SetError("Check the invitation.");
+        return NULL;
+    }
+    Peer *p = open_socket(secret ? server : addr, host, secret != NULL);
+    if (!p) return NULL;
+    if (secret && !relay_init(p, secret + 1)) {
+        peer_close(p);
+        return NULL;
+    }
+    p->config = peer_media(w->assets, w->ent) ^ peer_digest(w);
+    return p;
+}
+/* AOL1 and AOR1 share the port and fixed packet size. Directory replies
+ * are only accepted from the chosen relay, for the current request. */
+static bool receive_control(Peer *p, const u8 *request, u8 *reply, int match) {
+    for (int i = 0; i < 16; i++) {
+        struct sockaddr_in src = {0};
+        AddressLen n = sizeof src;
+        int got = (int)recvfrom(p->fd, (char *)reply, SEALED + 1, 0, (struct sockaddr *)&src, &n);
+        if (got < 0) break;
+        if (got == SEALED && src.sin_port == p->remote.sin_port &&
+            src.sin_addr.s_addr == p->remote.sin_addr.s_addr && !memcmp(reply, "AOL1", 4) &&
+            !memcmp(reply + 5, request + 5, match - 5))
+            return true;
+    }
+    return false;
+}
+
+struct LobbyBrowser {
+    LobbyPage results;
+    Peer *link;
+    char server[RELAY_HOST_CAP];
+    SDL_AtomicInt state;
+    u8 request[SEALED];
+    uint64_t next, started;
+    bool pending;
+};
+
+static void free_browser(LobbyBrowser *b) {
+    peer_close(b->link);
+    free(b);
+}
+
+/* Resolve away from the render thread. A detached resolver owns cleanup
+ * if the user left before the result arrived. */
+enum { RESOLVING, RESOLVED, ABANDONED };
+static int SDLCALL resolve_browser(void *data) {
+    LobbyBrowser *b = data;
+    b->link = open_socket(b->server, false, true);
+    if (!SDL_CompareAndSwapAtomicInt(&b->state, RESOLVING, RESOLVED)) free_browser(b);
+    return 0;
+}
+void lobby_close(LobbyBrowser *b) {
+    if (b && !SDL_CompareAndSwapAtomicInt(&b->state, RESOLVING, ABANDONED)) free_browser(b);
+}
+
+LobbyBrowser *lobby_find(const char *server, u32 media) {
+    if (!peer_valid_server(server)) return NULL;
+    LobbyBrowser *b = xcalloc(1, sizeof *b);
+    SDL_strlcpy(b->server, server, sizeof b->server);
+    memcpy(b->request, "AOL1?", 5);
+    put32(b->request + 5, media);
+    b->results.status = "Looking for games...";
+    SDL_Thread *thread = SDL_CreateThread(resolve_browser, "Relay lookup", b);
+    if (!thread) {
+        free(b);
+        return NULL;
+    }
+    SDL_DetachThread(thread);
+    return b;
+}
+
+void lobby_refresh(LobbyBrowser *b, int page) {
+    if (!b) return;
+    if (page != b->results.page) {
+        b->results.count = 0;
+        b->results.status = "Looking for games...";
+    }
+    b->results.page = page;
+    b->next = 0;
+    b->pending = false;
+}
+
+const LobbyPage *lobby_poll(LobbyBrowser *b) {
+    LobbyPage *out = &b->results;
+    if (SDL_GetAtomicInt(&b->state) != RESOLVED) return out;
+    if (!b->link) {
+        out->status = "Cannot reach relay. Check the hostname in Online host.";
+        return out;
+    }
+    uint64_t now = SDL_GetTicks();
+    if (now >= b->next) {
+        if (!b->pending) {
+            if (!random_bytes(b->request + 9, 8)) {
+                out->status = "Could not start search.";
+                out->count = 0;
+                return out;
+            }
+            b->request[17] = (u8)out->page;
+            b->started = now;
+            b->pending = true;
+        }
+        send_control(b->link, b->request);
+        b->next = now + 800;
+    }
+    u8 msg[SEALED + 1];
+    if (b->pending && receive_control(b->link, b->request, msg, 17) && msg[4] == 'L' &&
+        msg[17] < msg[18] && msg[19] <= LOBBY_ROWS) {
+        out->page = msg[17];
+        out->pages = msg[18];
+        out->count = msg[19];
+        for (int i = 0; i < out->count; i++) {
+            memcpy(out->row[i].id, msg + 20 + i * 10, LOBBY_ID);
+            out->row[i].seconds = rd16le(msg + 28 + i * 10);
+        }
+        out->status = out->count ? NULL : "No matching games yet. Open a lobby to play as Obelix.";
+        b->pending = false;
+        b->next = now + 2500;
+    }
+    if (b->pending && now - b->started > 4000) {
+        out->count = out->pages = 0;
+        out->status = "No response. Check UDP 29297 or update the relay.";
+    }
+    return out;
+}
+
+Peer *peer_public(const char *server, const u8 *joinId, const World *w) {
+    Peer *p = open_socket(server, !joinId, true);
+    if (!p) return NULL;
+    u32 media = peer_media(w->assets, w->ent);
+    p->config = media ^ peer_digest(w);
+    memcpy(p->request, joinId ? "AOL1J" : "AOL1H", 5);
+    put32(p->request + 5, media);
+    if (joinId) memcpy(p->request + 9, joinId, LOBBY_ID);
+    if ((!joinId && !random_bytes(p->request + 9, LOBBY_ID)) ||
+        !random_bytes(p->privateKey, 32) || !random_bytes(p->prefix, 16)) {
+        peer_close(p);
+        return NULL;
+    }
+    crypto_x25519_public_key(p->request + 17, p->privateKey);
+    if (!joinId)
+        SDL_snprintf(p->waiting, sizeof p->waiting, "Lobby %02X%02X%02X / Waiting for Asterix",
+                     p->request[9], p->request[10], p->request[11]);
+    p->finding = true;
+    p->status = joinId ? "Joining public lobby..." : "Opening public lobby...";
+    return p;
+}
+
+static bool public_keys(Peer *p, const u8 *other) {
+    /* Bind the shared secret to both ephemeral keys in host/guest order.
+     * The directory introduces strangers. It does not authenticate identities. */
+    u8 context[96], material[48], zero[32] = {0};
+    const u8 *mine = p->request + 17;
+    if (!crypto_verify32(mine, other)) return false;
+    crypto_x25519(context, p->privateKey, other);
+    crypto_wipe(p->privateKey, 32);
+    if (!crypto_verify32(context, zero)) return false;
+    memcpy(context + 32, p->host ? mine : other, 32);
+    memcpy(context + 64, p->host ? other : mine, 32);
+    crypto_blake2b(material, sizeof material, context, sizeof context);
+    memcpy(p->room, material, 16);
+    memcpy(p->key, material + 16, 32);
+    crypto_wipe(context, sizeof context);
+    crypto_wipe(material, sizeof material);
+    return true;
+}
+
+static int match_public(Peer *p, uint64_t now) {
+    if (!p->lastSent || now - p->lastSent >= 600) {
+        send_control(p, p->request);
+        p->lastSent = now;
+    }
+    u8 msg[SEALED + 1];
+    if (receive_control(p, p->request, msg, 49)) {
+        if (msg[4] == 'W' && p->host) {
+            p->status = p->waiting;
+            p->lastRecv = now;
+        } else if (msg[4] == 'P' && public_keys(p, msg + 49)) {
+            p->finding = false;
+            p->lastRecv = now;
+            p->lastSent = 0;
+            p->status = "Player found. Connecting...";
+            return 1;
+        } else {
+            p->status = msg[4] == 'F' ? "Lobby limit reached. Try later." : "Lobby no longer available.";
+            return -1;
+        }
+    }
+    if (now - p->lastRecv > 6000) {
+        p->status = "No public lobby response. Check UDP 29297 or update the relay.";
+        return -1;
+    }
+    return 0;
+}
+
 static void transmit(Peer *p, uint64_t now) {
     if (!p->remote.sin_port) return;
     u8 msg[PACKET_SIZE] = {0};
@@ -343,6 +547,10 @@ const char *peer_status(const Peer *p) {
 }
 int peer_step(Peer *p, const World *w, u16 local, u16 *first, u16 *second) {
     uint64_t now = SDL_GetTicks();
+    if (p->finding) {
+        int status = match_public(p, now);
+        if (status <= 0) return status;
+    }
     u32 i = p->tick % SLOTS;
     if (!p->sampled) {
         p->digests[i] = peer_digest(w);
@@ -353,7 +561,7 @@ int peer_step(Peer *p, const World *w, u16 local, u16 *first, u16 *second) {
     receive(p, now);
     if (!p->lastSent || now - p->lastSent >= (p->paired ? 12 : 150)) transmit(p, now);
     if (p->failed) return -1;
-    if (now - p->lastRecv > (p->paired ? 10000 : 60000)) {
+    if (now - p->lastRecv > (p->paired || p->request[0] ? 10000 : 60000)) {
         p->status = "Connection timed out";
         return -1;
     }

@@ -5,7 +5,26 @@ two standalone European cartridges or two matching PC installations. Each device
 runs the game locally. Only timing, controller inputs and checks for matching
 game state travel between players.
 
-## Play with a friend
+## Find a public game
+
+Select your game file and press **Find game**. The browser refreshes every
+few seconds. Only lobbies using the same game build and matching files
+appear. Standalone SNES, SNES with PC support files and PC each have their
+own matches. The browser shows the server, edition, lobby code and wait time.
+
+- **Join as Asterix** by selecting a row. The first guest gets the seat.
+- **Open lobby** to host as Obelix. Anyone with matching files can join.
+  The game shows your lobby code while you wait. Press Esc or the pause
+  button to leave. A filled lobby immediately disappears from the list.
+- Use the arrow keys or D-pad to move and Enter or the confirm button to
+  select. Left and right change pages. **Refresh** or F5 checks again.
+
+Opening the browser never lists you. To change servers, go back, select
+**Online host**, edit the server field, then open **Find game** again.
+Public lobbies require the v0.2.6 relay or newer. Private invites still
+work on older relays and never appear in the browser.
+
+## Invite a friend privately
 
 1. Select your game in the launcher. Cycle **1P / Solo** to **Online host**.
    The server field starts with `asterix.kiwi-network.eu`. To use another
@@ -21,6 +40,8 @@ game state travel between players.
 The invitation includes a random secret. Anyone with a copy can join an empty
 seat. The launcher keeps it out of settings and logs. Clear the clipboard
 after sharing if your device keeps clipboard history.
+
+## Playing together
 
 Network play starts in the Village on Medium with SNES behavior and the
 original playfield. Player one leads the camera and exits. Crossing, stadium
@@ -68,6 +89,9 @@ From the repository root, Docker Compose can build and start the
 docker compose -f relay/compose.yaml up -d --build
 ```
 
+For updates, wait for players to finish, pull the new release and repeat the
+command. The directory uses the existing UDP port and needs no volumes.
+
 For a manual build use `podman build -f relay/Dockerfile -t localhost/asterix-relay:latest tools`
 or the same command with `docker`. Start it with the run command above.
 
@@ -97,12 +121,14 @@ The relay handles up to 256 rooms in memory. It pairs two source addresses
 per room, limits traffic to 240 packets per second per seat and forgets idle
 seats after 20 seconds. Anyone able to reach it can create a room. Restrict
 inbound traffic to your group when running a private server.
+The directory holds up to 128 public entries, with up to four waiting hosts
+per public IPv4 address. A host renews its listing while waiting. The entry
+expires after eight seconds without a renewal.
 
 ## Connection and performance
 
-- If joining times out, check UDP 29297, the server address and the entire
-  invitation. Both players must select **Online**. A network that blocks UDP
-  will prevent this transport from connecting.
+- If joining times out, check UDP 29297 and the server address on both devices.
+  For private games, check that the guest pasted the entire invitation.
 - A version or game mismatch requires matching builds and game files. For
   cartridges, check that both players selected the same standalone or paired mode.
 - Each client sends 105-byte packets, typically about 60 per second. Together
@@ -114,6 +140,10 @@ inbound traffic to your group when running a private server.
 - The two clients use XChaCha20-Poly1305 through [Monocypher](https://monocypher.org/)
   to authenticate and encrypt game packets. The relay sees the room identifier,
   player roles, timing and network addresses. It never needs the invite secret.
+- Public matching also sends the relay a build and game checksum and temporary
+  public keys. Players use [Monocypher X25519](https://monocypher.org/manual/x25519)
+  to agree on a session key. The relay introduces the players. Neither player's
+  identity is verified. Use a private invite to play with a specific person.
 
 Local tests cover the container, two independent clients and a simulated
 48 ms round trip, dropped packets, altered packets and duplicates. A full

@@ -74,8 +74,12 @@ reconstructions. To compare with the PC presentation, add `--pc-data` and your P
 
 ## Two players
 
-After selecting a game, cycle **1P / Solo** to choose a mode.
+After selecting a game, choose **Find game** for public co-op or cycle
+**1P / Solo** for local play, private invites and LAN games.
 
+- **Public lobbies** — Choose **Open lobby** to host as Obelix or click a
+  waiting game to join as Asterix. The list shows games with the same build
+  and game files. Anyone with a matching copy can join a public lobby.
 - **Local co-op** — Use two gamepads or combine touch or keyboard with one gamepad.
   With one pad, it controls player two. For a shared keyboard, player two moves
   with I J K L, runs with U, jumps with O and punches with P.

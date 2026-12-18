@@ -28,7 +28,8 @@ int main(int argc, char **argv) {
     CHECK((argc == 2 || argc == 3) && SDL_Init(0));
     char invite[INVITE_CAP];
     const char *address = "127.0.0.1";
-    if (argc == 3) {
+    bool publicLobby = argc == 3 && !strcmp(argv[2], "--public");
+    if (argc == 3 && !publicLobby) {
         CHECK(!strcmp(argv[2], "--relay") && peer_invite(invite, "localhost"));
         CHECK(peer_valid_address(invite, true) && !peer_valid_address(invite, false));
         address = invite;
@@ -41,7 +42,26 @@ int main(int argc, char **argv) {
         CHECK(entity_tables_load(&s->tables, &a));
         CHECK(world_init(&s->world, &a, &pal, &s->tables, "VILLAGE", 320, 200, 1));
         world_join(&s->world);
-        s->link = peer_open(address, !i, &s->world);
+        if (!publicLobby)
+            s->link = peer_open(address, !i, &s->world);
+        else if (!i)
+            s->link = peer_public("localhost", NULL, &s->world);
+        else {
+            LobbyBrowser *browser = lobby_find("localhost", peer_media(&a, &s->tables));
+            CHECK(browser);
+            uint64_t until = SDL_GetTicks() + 5000;
+            const LobbyPage *page;
+            do {
+                u16 first, second;
+                CHECK(SDL_GetTicks() < until);
+                CHECK(peer_step(sides[0].link, &sides[0].world, keys(0, 4), &first, &second) == 0);
+                SDL_Delay(5);
+                page = lobby_poll(browser);
+            } while (!page->count);
+            CHECK(page->count == 1 && page->pages == 1);
+            s->link = peer_public("localhost", page->row[0].id, &s->world);
+            lobby_close(browser);
+        }
         CHECK(s->link);
     }
     uint64_t deadline = SDL_GetTicks() + 15000;

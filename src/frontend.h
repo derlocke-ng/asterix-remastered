@@ -7,7 +7,7 @@
 #include "touch.h"
 #include "peer.h"
 
-enum { OFFLINE, LAN_HOST, LAN_JOIN, ONLINE_HOST, ONLINE_JOIN, NETWORK_MODES };
+enum { OFFLINE, LAN_HOST, LAN_JOIN, ONLINE_HOST, ONLINE_JOIN, NETWORK_MODES, PUBLIC_HOST, PUBLIC_JOIN };
 
 /* Saved settings keep their original order. */
 enum {
@@ -40,6 +40,7 @@ typedef struct {
     int continueSlot;
     bool showFilter;
     int network;
+    u8 lobbyId[LOBBY_ID];
     char relay[RELAY_HOST_CAP]; /* Host preference, never taken from a guest invite. */
     char address[INVITE_CAP]; /* Session only. Never persist an invite. */
     Touch touch;

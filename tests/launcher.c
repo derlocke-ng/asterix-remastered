@@ -77,6 +77,13 @@ int main(int argc, char **argv) {
     CHECK(launcher(&p, 2, NULL, NULL, NULL) && p.network == ONLINE_JOIN && !strcmp(p.address, invite));
     click(295, 598);
     CHECK(!launcher(&p, 2, NULL, NULL, NULL) && p.network == OFFLINE && !p.practice.coop && !*p.address);
+    click(808, 385); /* Find game */
+    key(SDLK_ESCAPE);
+    CHECK(!launcher(&p, 2, NULL, NULL, NULL) && p.network == OFFLINE);
+    click(808, 385);
+    click(850, 600); /* Open lobby is an explicit action. */
+    CHECK(launcher(&p, 2, "launcher-public.bmp", NULL, NULL) && p.network == PUBLIC_HOST);
+    p.network = OFFLINE;
     click(221, 220);
     click(887, 287);
     key(SDLK_DOWN);
